@@ -42,8 +42,9 @@ the steps in
 (the same instruction is also recorded in `CLAUDE.md`).
 
 A weekly GitHub Actions workflow (`.github/workflows/ndmf-release-check.yml`)
-opens an issue when a new stable NDMF release is published; how to handle it
-is described under "Tracking new NDMF releases" in `AGENTS.md`.
+opens an issue when a new stable NDMF or Modular Avatar release is published;
+how to handle it is described under "Tracking new NDMF and Modular Avatar
+releases" in `AGENTS.md`.
 
 ## License
 

@@ -30,13 +30,18 @@ Use the harness in `skills/ndmf-plugin-builder-workspace/` instead (see its READ
 
 If a run shows every query completing in a uniform ~5s, that's an error pattern (API outage/rate limit), not a real measurement.
 
-## Tracking new NDMF releases
+## Tracking new NDMF and Modular Avatar releases
 
-`.github/workflows/ndmf-release-check.yml` runs weekly and opens (or refreshes) an issue when a stable NDMF release newer than the `Last verified: X.Y.Z` marker in `skills/ndmf-plugin-builder/references/version-compatibility.md` is published. That marker is the single source of truth the workflow parses — keep its format intact. Prereleases are listed in the issue for reference only and never trigger it.
+`.github/workflows/ndmf-release-check.yml` runs weekly and opens (or refreshes) one issue per package when a stable release newer than the skill's marker is published:
+
+- NDMF: the `Last verified: X.Y.Z` marker in `skills/ndmf-plugin-builder/references/version-compatibility.md`.
+- Modular Avatar: the `Last verified Modular Avatar: X.Y.Z` marker in `skills/ndmf-plugin-builder/references/modular-avatar-dependency.md`.
+
+These markers are the single source of truth the workflow parses — keep their format intact. A release counts as a prerelease when its tag has a `-` suffix (GitHub's prerelease flag isn't reliable upstream). Prereleases are listed in the issue for reference only and never trigger it.
 
 When handling such an issue:
 
 1. Read the release notes in the issue (or the upstream `CHANGELOG.md`) for anything that changes what the skill teaches: a new API worth documenting, or an existing one deprecated, moved, or removed (see "Known breaking/removed APIs" in `version-compatibility.md` for what that looks like). Most patch releases change nothing.
-2. Before writing a version gate into the skill, confirm it against real source. Update NDMF in this Unity project (`Packages/vpm-manifest.json`) and verify empirically where behavior matters, rather than trusting the changelog wording alone.
-3. Edit the skill with `skill-creator` (see "Skill improvements" above). Bump the `Last verified` marker and the file title's version range, plus any other "1.3.0 and X.Y.Z" ranges in `SKILL.md` and `references/` if new gated APIs were added. If `SKILL.md`'s `description` changed, re-run description optimization.
+2. Before writing a version gate into the skill, confirm it against real source. Update the package in this Unity project (`Packages/vpm-manifest.json`) and verify empirically where behavior matters, rather than trusting the changelog wording alone.
+3. Edit the skill with `skill-creator` (see "Skill improvements" above). For NDMF, bump the `Last verified` marker and the file title's version range, plus any other "1.3.0 and X.Y.Z" ranges in `SKILL.md` and `references/` if new gated APIs were added. For Modular Avatar, bump its marker, add new APIs to the "Version notes" table, and re-check the behaviors marked "checked" in `modular-avatar-dependency.md` if the release touches those components. Keep MA guidance at the consumer level: no MA pass names or pass order, which MA's versioning policy calls unstable. If `SKILL.md`'s `description` changed, re-run description optimization.
 4. Even when nothing needs documenting, bump the marker so the issue doesn't come back; then close the issue from the commit (`Closes #N`).
