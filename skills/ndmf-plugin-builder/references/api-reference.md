@@ -62,6 +62,16 @@ Inside `Configure()`:
     Optimizing-phase pass that removes your own components must declare
     `.BeforePlugin("com.anatawa12.avatar-optimizer")` (SKILL.md Step 3,
     item 5 explains why).
+- Platforms (NDMF 1.8.0+): by default a plugin's passes run only when the
+  avatar is built for VRChat (`WellKnownPlatforms.VRChatAvatar30`). On any
+  other NDMF platform (e.g. Resonite) NDMF replaces them with empty stubs.
+  There is no warning or error, only an info-level console line like
+  `Processed pass Incompatible: <pass name>` (checked on NDMF 1.15.0). If
+  the plugin should run elsewhere, mark the plugin class
+  `[RunsOnAllPlatforms]` or `[RunsOnPlatforms(...)]`, or override one
+  sequence with `Sequence.OnPlatforms(...)`/`OnAllPlatforms(...)`. Inside a
+  pass, `context.PlatformProvider.QualifiedName` names the platform being
+  built.
 
 `Pass<T> where T : Pass<T>, new()`:
 

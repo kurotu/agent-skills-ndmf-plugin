@@ -116,6 +116,12 @@ a project pinned below 1.7.0, fall back to the hand-rolled `#if
 NDMF_VRCSDK3_AVATARS` / VRChat `IEditorOnly` guard that `api-reference.md`
 otherwise recommends against.
 
+**Platform declarations** (`[RunsOnPlatforms]`, `[RunsOnAllPlatforms]`,
+`Sequence.OnPlatforms`, `WellKnownPlatforms`, `BuildContext.PlatformProvider`)
+-- 1.8.0+ (changelog #572: "Added new APIs to declare which platforms a pass
+or plugin should run on"). Plugins without either attribute run on VRChat
+only. Below 1.8.0 these APIs don't exist, so there is nothing to declare.
+
 **`AvatarProcessor.ManualProcessAvatar()`** -- 1.10.0+. `api-reference.md`'s
 "the whole build is meant to run inside `AssetDatabase.StartAssetEditing`"
 gotcha names this method as the entry point that wraps the whole pipeline in
