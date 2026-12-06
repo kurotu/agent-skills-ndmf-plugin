@@ -149,6 +149,16 @@ behavior, and guessing wrong compiles fine but breaks quietly.
    parameters with NDMF's `IParameterProvider` (1.4.0+) by default, so
    parameter-usage tools count them before the build. The file covers this,
    and generating MA Parameters as an alternative to writing the asset.
+7. If the pass generates Modular Avatar components on the build copy, the
+   plugin includes prefabs that contain MA components, or the package
+   otherwise depends on MA, load `references/modular-avatar-dependency.md`.
+   Ordering with the string `"nadena.dev.modular-avatar"` alone doesn't need
+   it. MA components added from code don't get the defaults the Inspector
+   gives them: a generated Menu Item with only a parameter name becomes a
+   Button, not a toggle. Some components, such as MA Platform Filter, are
+   silently ignored when generated in Generating. Neither shows an error.
+   The file also covers what in MA is stable to build on, `vpmDependencies`
+   and asmdef setup, and the version tag MA writes into the plugin's prefabs.
 
 ## Step 4 -- Add NDMF Preview support (only if asked)
 

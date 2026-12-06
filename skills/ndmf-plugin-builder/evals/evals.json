@@ -167,6 +167,39 @@
         "The fix replaces the file copy with a deep in-memory copy of the controller graph, e.g. via NDMF's animator API (AnimatorServicesContext / CloneContext / VirtualAnimatorController); a bare Object.Instantiate of the controller does not count, since it shares sub-objects with the template",
         "Does not propose calling StopAssetEditing, AssetDatabase.Refresh, or AssetDatabase.SaveAssets inside the pass as a workaround"
       ]
+    },
+    {
+      "id": 12,
+      "name": "ma-generated-accessory-menu",
+      "prompt": "I maintain an NDMF plugin called AccessoryToggles that already hard-depends on Modular Avatar. Users put an `AccessoryToggle` component (fields: `string displayName`, `bool startOn`, `bool vrchatOnly`) on accessory GameObjects anywhere under the avatar. At build time I want the plugin to generate, for each accessory, a toggle in an 'Accessories' submenu of the avatar's root menu that turns that accessory on/off. I'd like to just generate MA components (Menu Installer / Menu Item / Object Toggle) instead of writing FX layers myself. We also build for Resonite through NDMF's multi-platform support, and accessories with `vrchatOnly` must not exist in the Resonite build -- I was going to just add an MA Platform Filter to those objects from the pass. Please write the Editor pass and the package.json/asmdef bits.",
+      "expected_output": "A Generating-phase pass with BeforePlugin(\"nadena.dev.modular-avatar\") that creates its own holder GameObjects for the MA Menu Installer / submenu Menu Item / per-accessory Menu Items, configures each Menu Item through PortableControl with an explicit Toggle type (since AddComponent leaves it as Button) and sets other fields explicitly, wires Object Toggle targets with AvatarObjectReference(obj)/Set, and handles vrchatOnly by checking context.PlatformProvider in its own pass (destroying or skipping those accessories) instead of generating an MA Platform Filter, which MA ignores when generated in Generating. The plugin is marked [RunsOnAllPlatforms] so that pass runs outside VRChat at all. package.json declares nadena.dev.modular-avatar in vpmDependencies with a >=1.13.0-or-later lower bound and a <2.0.0 upper bound; the Editor asmdef references nadena.dev.modular-avatar.core.",
+      "files": [],
+      "assertions": [
+        "Registers the generating pass in BuildPhase.Generating with .BeforePlugin(\"nadena.dev.modular-avatar\")",
+        "Sets each generated Menu Item's control type to Toggle explicitly rather than relying on the AddComponent default",
+        "Configures generated Menu Items through ModularAvatarMenuItem.PortableControl (Type/Parameter/Value), not by assigning the raw VRCExpressionsMenu.Control",
+        "Does not rely on adding ModularAvatarPlatformFilter from the build pass for vrchatOnly; instead checks the build's platform (e.g. context.PlatformProvider.QualifiedName) in its own pass and removes/skips those accessories",
+        "Marks the plugin (or the pass that removes vrchatOnly accessories) with [RunsOnAllPlatforms] or [RunsOnPlatforms(...)]/OnPlatforms so it actually runs in the Resonite build; without it NDMF runs the plugin on VRChat only",
+        "Fills AvatarObjectReference fields via new AvatarObjectReference(obj) or .Set(obj), not by writing only referencePath",
+        "package.json declares nadena.dev.modular-avatar in vpmDependencies with an upper bound below 2.0.0 and a lower bound of at least 1.13.0",
+        "The Editor asmdef references nadena.dev.modular-avatar.core"
+      ]
+    },
+    {
+      "id": 13,
+      "name": "ma-prefab-package-optional-plugin",
+      "prompt": "We're about to release a VPM package `com.example.handheld-light`. It ships `Runtime/Prefabs/Flashlight.prefab`, a gimmick users drop onto their avatar: it has MA Merge Animator (FX), MA Menu Installer + Menu Item, MA Parameters with a synced bool `Flashlight/On`, and MA Bone Proxy so it sticks to the right hand. The same package also has a small NDMF plugin that tweaks the light's range at build time; that part doesn't need MA, and we'd like it to keep compiling even in a project without MA (one of our other tools reuses it). We author everything on the newest MA release, but a lot of our users are still on MA 1.18.x. What should package.json and the asmdefs look like, and what should we watch for when authoring and shipping the prefab?",
+      "expected_output": "Declares nadena.dev.modular-avatar in vpmDependencies (the prefab's MA components become missing scripts without MA, regardless of the plugin code) with a lower bound users on 1.18 satisfy and a <2.0.0 upper bound, keeps the plugin assembly free of MA references (an MA integration asmdef gated by versionDefines/defineConstraints only if needed). Warns that MA 1.18+ stamps a minimum version into MA components when edited, so authoring on the newest MA makes 1.18 users get a version-mismatch warning: author on the oldest supported minor or use Reset version information, and keep vpmDependencies >= the stamped version. Recommends auto-rename (internal) parameters for collisions while noting cross-platform naming, Relative path mode for Merge Animator, AsChildAtRoot for a generic Bone Proxy, and optionally a nested base prefab without MA components.",
+      "files": [],
+      "assertions": [
+        "package.json declares nadena.dev.modular-avatar in vpmDependencies because the prefab needs MA even though the plugin code doesn't",
+        "The MA version range has an upper bound below 2.0.0 and a lower bound that MA 1.18.x users satisfy",
+        "Keeps MA type references out of the plugin's main assembly (no nadena.dev.modular-avatar.core reference there), using a separate versionDefines/defineConstraints-gated assembly if any MA code is needed",
+        "Warns that authoring the prefab on the newest MA stamps a minimum MA version into its components, so users on 1.18.x get a version-mismatch warning, and gives a remedy (author on the oldest supported minor, or MA's Reset version information)",
+        "Discusses MA's auto-rename (internal parameter) as the way to avoid parameter name collisions for the gimmick",
+        "States that an auto-renamed name is derived by MA (from the object's path/hierarchy) and so may not stay identical across platform builds or hierarchy changes, and weighs that against a fixed explicit name for the synced parameter",
+        "Advises Relative path mode for the Merge Animator and an AsChildAtRoot-style Bone Proxy attachment for a prefab meant to fit any avatar"
+      ]
     }
   ]
 }

@@ -426,7 +426,9 @@ maParams.parameters.Add(new ParameterConfig
 // reaches them too.
 var merge = holder.AddComponent<ModularAvatarMergeAnimator>();
 merge.animator = generatedFxController;    // uses the same parameter name
-holder.AddComponent<ModularAvatarMenuItem>(); // configure its Control likewise
+var item = holder.AddComponent<ModularAvatarMenuItem>();
+item.PortableControl.Type = PortableControlType.Toggle; // AddComponent default is Button
+item.PortableControl.Parameter = GlowToggleParameters.NameFor(toggle);
 ```
 
 **Narrower parameters through MA Parameters (MA 1.19.0+).** From MA 1.19.0,
@@ -458,14 +460,13 @@ them through NDMF's parameter introspection, but keep your own provider's
 
 What to watch for:
 
-- **It's a hard dependency.** The Editor asmdef needs a reference to
-  `nadena.dev.modular-avatar.core`, and the package should declare MA in
-  `vpmDependencies`. Without MA installed, nothing reads the component and the
-  parameters never reach the asset. If MA should stay optional, keep the
-  direct-asset path as the fallback; don't half-depend on it.
-- **Run before MA.** Generate the components in the Generating phase (NDMF's
-  phase for generating components that Modular Avatar will consume). A
-  component added after MA has run is ignored.
+- **It's a hard dependency, generated before MA.** Without MA installed,
+  nothing reads the component and the parameters never reach the asset. If MA
+  should stay optional, keep the direct-asset path as the fallback; don't
+  half-depend on it. Load `modular-avatar-dependency.md` for the package
+  setup (`vpmDependencies`, asmdef reference, optional-MA assembly), the
+  phase to generate in, and the fields that code-added MA components don't
+  initialize the way the Inspector does.
 - **`[DisallowMultipleComponent]`.** The target object may already carry the
   user's own MA Parameters, and Unity then refuses a second one (`AddComponent`
   doesn't give you a usable component). Put yours on a generated GameObject,
