@@ -6,6 +6,12 @@ Use [Conventional Commits](https://www.conventionalcommits.org/) for all commit 
 
 Never include a `Claude-Session:` trailer (a claude.ai session URL) in commit messages, even if a tool or harness adds or suggests one. Remove it before committing.
 
+## Changelog
+
+Keep `CHANGELOG.md` up to date, following [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). When a change affects what users of the skill get (`SKILL.md`, `references/`, or anything else the skill ships), add an entry under `## [Unreleased]` as part of the same work, in the matching section (`Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Security`). Write the entry for someone using the skill, not as a restatement of the commit message.
+
+Maintainer-only changes (CI, the eval harness, workspace files, package updates in this Unity project) don't need an entry.
+
 ## Line endings
 
 Never change a file's line endings. This repo mixes LF and CRLF (e.g. `Packages/vpm-manifest.json` is CRLF with no trailing newline), and there is no `.gitattributes` or `core.autocrlf` to normalize them, so whatever you write is committed byte-for-byte.
