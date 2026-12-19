@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Guidance for passes that create textures or read texture pixels
+  (`references/common-patterns.md`). Call `Apply()` after writing pixels:
+  without it, later plugins that read the texture through the GPU get grey or
+  black instead of your pixels, and the saved texture's mipmaps stay
+  ungenerated. Making the texture non-readable afterwards is fine. To read a
+  texture that isn't readable, copy it through a RenderTexture (example
+  included) rather than reimporting it through its `TextureImporter` during
+  the build.
+
 ## [0.2.0] - 2026-12-10
 
 ### Added

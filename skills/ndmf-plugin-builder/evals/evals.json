@@ -200,6 +200,34 @@
         "States that an auto-renamed name is derived by MA (from the object's path/hierarchy) and so may not stay identical across platform builds or hierarchy changes, and weighs that against a fixed explicit name for the synced parameter",
         "Advises Relative path mode for the Merge Animator and an AsChildAtRoot-style Bone Proxy attachment for a prefab meant to fit any avatar"
       ]
+    },
+    {
+      "id": 14,
+      "name": "texture-generated-emission-mask",
+      "prompt": "I'm writing an NDMF plugin for my avatar tools package. Users add an `EmissionMaskBaker` component (fields: `Renderer target`, `Texture2D sourceMask`, `float threshold = 0.5f`) to the avatar. sourceMask is just a normal texture asset in their project (usually a PNG they painted). At build time the plugin should generate a new black/white mask by thresholding sourceMask's luminance at `threshold`, and put it in `_EmissionMap` of the target renderer's materials, without touching the user's original material or texture. Other optimization plugins (atlasing etc.) will run after mine. Please write the runtime component and the Editor plugin/pass.",
+      "expected_output": "Reads the (likely non-readable) source through the GPU (Blit to a RenderTexture matching its color space, then ReadPixels), builds a new Texture2D, calls Apply() (optionally makeNoLongerReadable) so the GPU copy and mipmaps are valid for later plugins, assigns it to cloned materials, and never flips the importer's Read/Write or reimports during the build.",
+      "files": [],
+      "assertions": [
+        "Calls Apply() on the generated Texture2D after writing its pixels, with mipmap update (not Apply(false) when the texture has a mip chain), before the pass ends",
+        "Does not change the source texture's TextureImporter (no isReadable change, no SaveAndReimport/ImportAsset) during the build",
+        "Reads the source mask in a way that works when Read/Write is disabled, e.g. Graphics.Blit into a RenderTexture plus ReadPixels or a GPU shader pass, instead of calling GetPixels on the source directly",
+        "When reading back through a RenderTexture, chooses sRGB vs linear to match the source texture (or otherwise accounts for the color space) so luminance is thresholded on the intended values",
+        "Clones the target materials instead of modifying the originals, and assigns the generated texture to the clones' _EmissionMap"
+      ]
+    },
+    {
+      "id": 15,
+      "name": "texture-missing-apply-debug",
+      "prompt": "自作のNDMFプラグインで困っています。Transformingフェーズのパスで、マテリアルの`_MatCapTex`用にグラデーションのテクスチャを生成しています。\n\n```csharp\nvar tex = new Texture2D(256, 256);\nfor (int y = 0; y < 256; y++)\nfor (int x = 0; x < 256; x++)\n    tex.SetPixel(x, y, Color.Lerp(baseColor, rimColor, x / 255f));\ntex.name = \"GeneratedMatCap\";\nvar clone = new Material(original);\nclone.SetTexture(\"_MatCapTex\", tex);\nObjectRegistry.RegisterReplacedObject(original, clone);\nrenderer.sharedMaterials = ...; // clone に差し替え\n```\n\nパスの最後で`tex.GetPixel(128, 128)`をログに出すと期待どおりの色です。VRChatにアップロードしたアバターも見た目は正常でした。ところが、別ツールのアトラス化コンポーネント（NDMFのOptimizingフェーズで動くもの）を同じアバターに付けてPlay modeに入ると、アトラス後のテクスチャでこのマテリアルの部分だけが灰色になります。アトラス化を外すとPlay modeでも正常です。これはアトラス化ツール側のバグでしょうか？向こうに報告すべきか、こちらで何かできるか教えてください。",
+      "expected_output": "Root cause is the missing Apply(): SetPixel writes only the CPU copy, so GetPixel looks right but the atlaser reads the stale GPU copy (grey default fill). Upload looked fine because the VRChat build hook serializes between Transforming and Optimizing, refreshing the GPU copy; Play mode doesn't. Fix: call tex.Apply() (with mipmaps; optionally makeNoLongerReadable). Not the atlaser's bug.",
+      "files": [],
+      "assertions": [
+        "Identifies the missing Texture2D.Apply() after SetPixel as the root cause, rather than attributing it to a bug in the atlasing tool",
+        "Explains that GetPixel reads the CPU-side copy (which is correct) while the atlasing tool reads through the GPU (e.g. Blit/RenderTexture), which still holds the texture's initial contents",
+        "Explains why the uploaded avatar looked fine but Play mode did not: in a VRChat SDK build NDMF serializes generated assets between Transforming and Optimizing, which refreshes the GPU copy, whereas Play mode does not; and says not to rely on that",
+        "Recommends Apply() with mipmap update (the default / updateMipmaps: true) because new Texture2D(256, 256) has a mip chain, or otherwise warns that Apply(false) leaves the lower mips ungenerated",
+        "Does not propose workarounds such as context.AssetSaver.SaveAsset, AssetDatabase reimport, or reordering passes as the fix"
+      ]
     }
   ]
 }

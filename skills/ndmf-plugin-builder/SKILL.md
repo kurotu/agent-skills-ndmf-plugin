@@ -89,7 +89,10 @@ behavior, and guessing wrong compiles fine but breaks quietly.
    in almost every plugin (non-destructively duplicating a shared asset like a
    material, and rewriting animation references to match), including two
    concrete Unity API gotchas discovered the hard way: they compile fine and
-   produce silently wrong output.
+   produce silently wrong output. If the pass creates a texture or reads
+   texture pixels, also read its "Generating or reading textures in a pass"
+   section: a texture written without `Apply()` looks fine to your own pass
+   but comes out grey or black for any later plugin that reads it.
 4. Report problems through `ErrorReport`, not exceptions. NDMF catches an
    exception thrown from a pass, but that pass stops halfway, the user gets a
    raw stack trace as an `InternalError`, and the VRChat upload is blocked,
