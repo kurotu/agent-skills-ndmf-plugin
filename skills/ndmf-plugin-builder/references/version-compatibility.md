@@ -1,4 +1,4 @@
-# NDMF API Version Compatibility (1.3.0 -> 1.15.1)
+# NDMF API Version Compatibility (1.3.0 -> 1.15.4)
 
 This skill's other reference files describe the API surface as it exists in a
 recent NDMF release, but a real project can be pinned to whatever version it
@@ -7,7 +7,7 @@ incrementally, not present from day one -- if the project's installed NDMF
 predates an API's introduction, that API genuinely isn't there yet, and code
 written against it won't compile or won't behave as documented.
 
-**Last verified: 1.15.1 (2026-11-23).**
+**Last verified: 1.15.4 (2026-12-27).**
 
 This file's version data reflects the upstream changelog
 (`https://github.com/bdunderscore/ndmf/blob/main/CHANGELOG.md`, or the vendored
@@ -216,6 +216,10 @@ signature or a behavior without the changelog calling it out:
   `Instantiate`) is logged once as `Preview filter <type> failed in ...` and
   the filter or group is skipped. Before 1.15.0 it made the pipeline rebuild
   continuously, repeating the error. See `preview-api.md`'s checklist.
+- **An empty `RenderGroup` breaks preview before 1.15.4** (#888). If
+  `GetTargetGroups` returns a group with no renderers next to other groups,
+  older versions throw while sorting the groups. 1.15.4 drops empty groups.
+  See `preview-api.md`, "Don't return empty groups".
 - **`VirtualClip.SetFloatCurve` / `SetObjectCurve` validate the binding in
   1.15.0.** They throw `ArgumentException` when `binding.type` is `null` or
   isn't a `UnityEngine.Object` type. The changelog doesn't mention it. Before

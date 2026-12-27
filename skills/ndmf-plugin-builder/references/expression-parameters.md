@@ -68,8 +68,10 @@ A plugin author testing on one platform never sees it.
 A plugin can't tell which SDK the user will upload each platform build with,
 and most plugins support SDKs older than 3.11.0. So keep both identical:
 
-- **Names**, because SDK 3.11.0+ matches on them. Users who fix cross-platform
-  order with Modular Avatar's Sync Parameter Sequence also depend on names. It
+- **Names**, because SDK 3.11.0+ matches on them. Users on older SDKs who fix
+  cross-platform order with Modular Avatar's Sync Parameter Sequence also
+  depend on names. (From MA 1.20.0 the component does nothing with SDK
+  3.11.0-beta.1+, because VRChat matches by name there.) It
   records the primary platform's parameters, and its docs say "Your primary
   platform avatar must contain all of the parameters that are synced on any
   variant of your avatar. If any are missing, the build will fail." A name
@@ -105,7 +107,7 @@ Your pass can only control its own output. Other tools, or a per-platform
 override with a different hierarchy, can still make the lists diverge. The
 goal is that your plugin is never the cause. Don't try to repair other tools'
 lists from your pass; end users have dedicated tools for that (Modular Avatar's
-Sync Parameter Sequence component, for example).
+Sync Parameter Sequence component on SDKs before 3.11.0, for example).
 
 ### Ways a pass breaks it
 
@@ -430,6 +432,10 @@ var item = holder.AddComponent<ModularAvatarMenuItem>();
 item.PortableControl.Type = PortableControlType.Toggle; // AddComponent default is Button
 item.PortableControl.Parameter = GlowToggleParameters.NameFor(toggle);
 ```
+
+To start the toggle on, set `defaultValue = 1` in the `ParameterConfig`. The
+Menu Item's `isDefault` doesn't do it for a declared parameter (see
+`modular-avatar-dependency.md`).
 
 **Narrower parameters through MA Parameters (MA 1.19.0+).** From MA 1.19.0,
 `ParameterConfig` also carries the VRChat SDK 3.10.6 options, so a generated

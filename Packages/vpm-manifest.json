@@ -4,10 +4,10 @@
       "version": "3.10.6"
     },
     "nadena.dev.ndmf": {
-      "version": "1.15.0"
+      "version": "1.15.4"
     },
     "nadena.dev.modular-avatar": {
-      "version": "1.19.3"
+      "version": "1.20.1"
     }
   },
   "locked": {
@@ -22,11 +22,11 @@
       }
     },
     "nadena.dev.ndmf": {
-      "version": "1.15.0",
+      "version": "1.15.4",
       "dependencies": {}
     },
     "nadena.dev.modular-avatar": {
-      "version": "1.19.3",
+      "version": "1.20.1",
       "dependencies": {
         "nadena.dev.ndmf": ">=1.15.0-beta.1 <2.0.0-a"
       }

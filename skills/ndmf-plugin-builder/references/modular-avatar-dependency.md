@@ -13,9 +13,10 @@ on, and how MA treats components and prefabs that your package creates. It
 deliberately says nothing about MA's own passes or their order. MA's
 versioning policy calls those unstable, so plugins shouldn't depend on them.
 
-**Last verified Modular Avatar: 1.19.3 (2026-12-03).**
+**Last verified Modular Avatar: 1.20.1 (2026-12-27).**
 
-The behaviors marked "checked" below were observed in a build with MA 1.19.3.
+The behaviors marked "checked" below were observed in builds with MA 1.19.3
+and hold in 1.20.1.
 The version numbers come from MA's changelog
 (`Packages/nadena.dev.modular-avatar/CHANGELOG.md`). If the installed MA is
 newer than the version above, skim the changelog entries in between before
@@ -183,12 +184,26 @@ A Menu Item takes effect only when it's bound: on the same object as an MA
 Menu Installer, or a child of a submenu Menu Item or of a Menu Group.
 Unbound items do nothing, with no error. If the parameter isn't declared
 anywhere, MA creates it from `isSynced`/`isSaved` (checked: the Expression
-Parameters asset got a synced, saved Bool).
+Parameters asset got a synced, saved Bool). With VRChat SDK 3.11.0-beta.1+,
+MA 1.20.0+ gives an Int it creates this way the smallest bit width that holds
+the menu values. If something other than the menu also sets that parameter to
+a larger value (a parameter driver, OSC), declare it in MA Parameters with the
+width you need instead of letting MA create it.
+
+**Set the starting value where the parameter is declared.** `isDefault` picks
+the starting value only for a parameter that MA creates from the Menu Item.
+When MA Parameters or the user's Expression Parameters asset declares the
+parameter, put the value in that declaration (`defaultValue` with
+`hasExplicitDefaultValue = true`). From MA 1.19.5, a Menu Item bound to a
+declared Bool ignores `isDefault`, and one with `automaticValue = false`
+ignores it for a declared Int or Float too (checked). On MA 1.19.3,
+`isDefault` could still override a declaration without an explicit default, so
+code that relied on that starts in the other state after an update.
 
 **Object references.** Fill `AvatarObjectReference` fields with
 `new AvatarObjectReference(obj)` or `.Set(obj)`. These record both the
 object and its path from the avatar root. A reference that has only
-`referencePath` set also resolved in a 1.19.3 build, but it depends on the
+`referencePath` set also resolved in a 1.20.1 build, but it depends on the
 path still matching when MA looks it up. The target must be inside the
 avatar.
 
@@ -276,3 +291,5 @@ From MA's changelog. Use these for the `vpmDependencies` lower bound.
 | 1.18.0 | Version tags and the older-version warning for assets. |
 | 1.19.0 | `ParameterConfig` bit width, representation, and lerp options (see `expression-parameters.md`). `UnityObjectIDHelper` removed from the public API. Reactive components reworked. |
 | 1.19.2 | Reactive components moved back to independent layers. |
+| 1.19.5 | Menu Items bound to a declared Bool take the starting value from the declaration, not from `isDefault` (as in 1.18.x). |
+| 1.20.0 | `ModularAvatarNativeFT` (MA Native Facial Tracking; works with VRChat SDK 3.10.6+) can be generated like other components (checked). Parameter introspection reports every Menu Item that names a parameter; before, one that controlled no reactive component was missing. Sync Parameter Sequence does nothing with VRChat SDK 3.11.0-beta.1+. |

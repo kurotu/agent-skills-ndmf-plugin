@@ -257,6 +257,13 @@ if (renderers.Length == 0) continue;
 groups.Add(RenderGroup.For(renderers).WithData(settings, ReferenceEquals));
 ```
 
+**Don't return empty groups.** The `renderers.Length == 0` check above matters
+too: after filtering, a group can end up with no renderers. Before NDMF 1.15.4,
+an empty group next to other groups makes NDMF throw while it sorts them
+(`InvalidOperationException: Failed to compare two elements in the array`,
+checked on 1.15.1), and preview fails. 1.15.4+ drops empty groups. Keep the
+check, because users may have an older NDMF.
+
 As cheap insurance, also guard `proxy == null` wherever `IRenderFilterNode`'s
 `Instantiate`/`Refresh` consumes a `proxyPairs` pair, even though the guard
 above means that path isn't currently reachable in this NDMF version. It

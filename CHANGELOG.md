@@ -17,6 +17,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   texture that isn't readable, copy it through a RenderTexture (example
   included) rather than reimporting it through its `TextureImporter` during
   the build.
+- Where to set a generated toggle's starting value: on the MA Parameters
+  declaration, not on the Menu Item's `isDefault`, which Modular Avatar
+  1.19.5+ ignores for a declared Bool.
+- NDMF Preview: don't return an empty `RenderGroup` from `GetTargetGroups`. It
+  breaks the preview on NDMF versions before 1.15.4.
+
+### Changed
+
+- Verified against NDMF 1.15.4 and Modular Avatar 1.20.1. The Modular Avatar
+  version notes now cover MA Native Facial Tracking, minimum-width Int
+  parameters created from Menu Items, and Sync Parameter Sequence, which does
+  nothing with VRChat SDK 3.11.0-beta.1 or newer.
 
 ## [0.2.0] - 2026-12-10
 
