@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Verified against Modular Avatar 1.20.2. No guidance changed.
+
 ## [0.3.0] - 2026-12-28
 
 ### Added
