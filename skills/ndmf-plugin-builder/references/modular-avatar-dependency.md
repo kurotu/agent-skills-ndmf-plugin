@@ -13,10 +13,10 @@ on, and how MA treats components and prefabs that your package creates. It
 deliberately says nothing about MA's own passes or their order. MA's
 versioning policy calls those unstable, so plugins shouldn't depend on them.
 
-**Last verified Modular Avatar: 1.20.1 (2026-12-27).**
+**Last verified Modular Avatar: 1.20.2 (2026-12-29).**
 
 The behaviors marked "checked" below were observed in builds with MA 1.19.3
-and hold in 1.20.1.
+and hold in 1.20.2.
 The version numbers come from MA's changelog
 (`Packages/nadena.dev.modular-avatar/CHANGELOG.md`). If the installed MA is
 newer than the version above, skim the changelog entries in between before
