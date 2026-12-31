@@ -7,9 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Register generated textures with `ObjectRegistry`, not just the material
+  that carries them (`references/common-patterns.md`). When a material swap
+  also replaces textures, registering only the material makes LAC (Avatar
+  Compressor) leave the new textures uncompressed, or compress them without
+  the user's exclusion and freeze settings. Also covers which source to
+  register for baked layers and atlases, and when not to register.
+- When `ObjectRegistry.RegisterReplacedObject` throws: registering the same
+  new object twice, or passing null (`references/api-reference.md`).
+
 ### Changed
 
 - Verified against Modular Avatar 1.20.2. No guidance changed.
+
+### Fixed
+
+- A texture written without `Apply()` in Transforming and read in Optimizing
+  goes wrong in Manual Bake, not in Play mode as the skill said: NDMF saves
+  generated assets between the two phases in Play mode too.
 
 ## [0.3.0] - 2026-12-28
 
