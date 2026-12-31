@@ -144,6 +144,23 @@ Inside `Configure()`:
   asset for another, so NDMF, other plugins, and the error-reporting UI can
   trace the replacement back to the object the user actually authored.
   **Version gate: 1.3.0+** -- see `references/version-compatibility.md`.
+  - **Every object needs its own call.** Registering a material doesn't cover
+    the textures inside it. If the new material carries textures you
+    generated from the old one's, register each of those as well, or texture
+    optimizers such as LAC skip them or ignore the user's settings for them.
+    See "Register replaced textures, not just the material" in
+    `common-patterns.md`.
+  - **Register once, right after creating the new object.** The call throws
+    `ArgumentException` if `newObj` is already known to the registry: it was
+    registered before (even with the same `oldObj`), or something called
+    `GetReference(newObj)` first. So register where you create the object,
+    not where you assign it, or a cached texture used by two materials throws
+    on the second one. For the same reason, don't register an object as a
+    replacement for itself when there was nothing to change.
+  - It throws `NullReferenceException` if either argument is null, so check
+    for empty texture slots.
+  - Chains resolve by themselves: if an earlier plugin registered A -> B and
+    you register B -> C, C traces back to A.
 - `ErrorReport` -- report user-facing problems via
   `ErrorReport.ReportError(localizer, severity, key, ...args)` instead of
   throwing. **Version gate: 1.3.0+** -- see

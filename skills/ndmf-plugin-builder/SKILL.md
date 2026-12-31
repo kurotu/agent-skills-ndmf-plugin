@@ -92,7 +92,13 @@ behavior, and guessing wrong compiles fine but breaks quietly.
    produce silently wrong output. If the pass creates a texture or reads
    texture pixels, also read its "Generating or reading textures in a pass"
    section: a texture written without `Apply()` looks fine to your own pass
-   but comes out grey or black for any later plugin that reads it.
+   but comes out grey or black for any later plugin that reads it. If those
+   textures replace the avatar's own, including indirectly because you
+   swapped in a new material that carries them, call
+   `ObjectRegistry.RegisterReplacedObject` for each texture as well as the
+   material. Otherwise texture optimizers such as LAC (Avatar Compressor)
+   leave them uncompressed or ignore the user's settings for them. See
+   "Register replaced textures, not just the material" there.
 4. Report problems through `ErrorReport`, not exceptions. NDMF catches an
    exception thrown from a pass, but that pass stops halfway, the user gets a
    raw stack trace as an `InternalError`, and the VRChat upload is blocked,
