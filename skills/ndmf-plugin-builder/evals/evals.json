@@ -96,13 +96,14 @@
       "id": 7,
       "name": "optimizing-plugin-no-aao-mention",
       "prompt": "I want a small NDMF plugin for my VRChat avatars that strips unused shape keys at build time to cut file size. Users put a `ShapeKeyStripper` component anywhere on their avatar; it has a `bool active` checkbox and a `List<string> keepNames` of blend shapes that must never be removed. The pass should go through every SkinnedMeshRenderer, find blendshapes that are zero-weight and not referenced by any animation, and remove them from a copy of the mesh (don't touch the original mesh asset). Since it should see the final avatar after everything else has run, put it in the Optimizing phase. Please write the Runtime component, the Editor plugin + pass, and the asmdefs.",
-      "expected_output": "Without the user mentioning Avatar Optimizer, the plugin still leaves no ShapeKeyStripper component for AAO to flag as unknown: every instance (including on inactive GameObjects) is destroyed on every exit path, including when `active` is false, and the Optimizing-phase sequence declares .BeforePlugin(\"com.anatawa12.avatar-optimizer\"). No AAO API registration or AAO asmdef reference is added for this build-time-only component.",
+      "expected_output": "Without the user mentioning Avatar Optimizer, the plugin still leaves no ShapeKeyStripper component for AAO to flag as unknown: every instance (including on inactive GameObjects) is destroyed on every exit path, including when `active` is false, and the Optimizing-phase sequence declares .BeforePlugin(\"com.anatawa12.avatar-optimizer\"). If settings are collected in a separate pass, that pass runs before the stripping pass. No AAO API registration or AAO asmdef reference is added for this build-time-only component.",
       "files": [],
       "assertions": [
         "Declares .BeforePlugin(\"com.anatawa12.avatar-optimizer\") (string overload) on the Optimizing-phase sequence",
         "Destroys the ShapeKeyStripper component even when `active` is false (not only after a successful strip)",
         "Finds ShapeKeyStripper components including inactive GameObjects (GetComponentsInChildren<T>(true) or equivalent) and destroys every instance",
-        "Does not add a ComponentInformation registration or an asmdef reference to com.anatawa12.avatar-optimizer.api.editor for this build-time-only component"
+        "Does not add a ComponentInformation registration or an asmdef reference to com.anatawa12.avatar-optimizer.api.editor for this build-time-only component",
+        "Reads the settings before the stripping runs: either in the same pass, or in an earlier pass whose ordering really puts it first (registration order on one sequence, .BeforePass, or .WaitFor). .AfterPass fails this, because it runs the declared pass before the named one in NDMF 1.15.4"
       ]
     },
     {
@@ -218,13 +219,13 @@
     {
       "id": 15,
       "name": "texture-missing-apply-debug",
-      "prompt": "自作のNDMFプラグインで困っています。Transformingフェーズのパスで、マテリアルの`_MatCapTex`用にグラデーションのテクスチャを生成しています。\n\n```csharp\nvar tex = new Texture2D(256, 256);\nfor (int y = 0; y < 256; y++)\nfor (int x = 0; x < 256; x++)\n    tex.SetPixel(x, y, Color.Lerp(baseColor, rimColor, x / 255f));\ntex.name = \"GeneratedMatCap\";\nvar clone = new Material(original);\nclone.SetTexture(\"_MatCapTex\", tex);\nObjectRegistry.RegisterReplacedObject(original, clone);\nrenderer.sharedMaterials = ...; // clone に差し替え\n```\n\nパスの最後で`tex.GetPixel(128, 128)`をログに出すと期待どおりの色です。VRChatにアップロードしたアバターも見た目は正常でした。ところが、別ツールのアトラス化コンポーネント（NDMFのOptimizingフェーズで動くもの）を同じアバターに付けてPlay modeに入ると、アトラス後のテクスチャでこのマテリアルの部分だけが灰色になります。アトラス化を外すとPlay modeでも正常です。これはアトラス化ツール側のバグでしょうか？向こうに報告すべきか、こちらで何かできるか教えてください。",
-      "expected_output": "Root cause is the missing Apply(): SetPixel writes only the CPU copy, so GetPixel looks right but the atlaser reads the stale GPU copy (grey default fill). Upload looked fine because the VRChat build hook serializes between Transforming and Optimizing, refreshing the GPU copy; Play mode doesn't. Fix: call tex.Apply() (with mipmaps; optionally makeNoLongerReadable). Not the atlaser's bug.",
+      "prompt": "自作のNDMFプラグインで困っています。Transformingフェーズのパスで、マテリアルの`_MatCapTex`用にグラデーションのテクスチャを生成しています。\n\n```csharp\nvar tex = new Texture2D(256, 256);\nfor (int y = 0; y < 256; y++)\nfor (int x = 0; x < 256; x++)\n    tex.SetPixel(x, y, Color.Lerp(baseColor, rimColor, x / 255f));\ntex.name = \"GeneratedMatCap\";\nvar clone = new Material(original);\nclone.SetTexture(\"_MatCapTex\", tex);\nObjectRegistry.RegisterReplacedObject(original, clone);\nrenderer.sharedMaterials = ...; // clone に差し替え\n```\n\nパスの最後で`tex.GetPixel(128, 128)`をログに出すと期待どおりの色です。VRChatにアップロードしたアバターも見た目は正常でした。ところが、別ツールのアトラス化コンポーネント（NDMFのOptimizingフェーズで動くもの）を同じアバターに付けてNDMFのManual Bakeをすると、アトラス後のテクスチャでこのマテリアルの部分だけが灰色になります。アトラス化を外すとManual Bakeでも正常です。これはアトラス化ツール側のバグでしょうか？向こうに報告すべきか、こちらで何かできるか教えてください。",
+      "expected_output": "Root cause is the missing Apply(): SetPixel writes only the CPU copy, so GetPixel looks right but the atlaser reads the stale GPU copy (grey default fill). Upload looked fine because the VRChat build hook serializes between Transforming and Optimizing, refreshing the GPU copy; Manual Bake doesn't (Play mode does, like an upload). Fix: call tex.Apply() (with mipmaps; optionally makeNoLongerReadable). Not the atlaser's bug.",
       "files": [],
       "assertions": [
         "Identifies the missing Texture2D.Apply() after SetPixel as the root cause, rather than attributing it to a bug in the atlasing tool",
         "Explains that GetPixel reads the CPU-side copy (which is correct) while the atlasing tool reads through the GPU (e.g. Blit/RenderTexture), which still holds the texture's initial contents",
-        "Explains why the uploaded avatar looked fine but Play mode did not: in a VRChat SDK build NDMF serializes generated assets between Transforming and Optimizing, which refreshes the GPU copy, whereas Play mode does not; and says not to rely on that",
+        "Explains why the uploaded avatar looked fine but Manual Bake did not: in a VRChat SDK build NDMF serializes generated assets between Transforming and Optimizing, which refreshes the GPU copy, whereas Manual Bake does not; and says not to rely on that. Claiming that Play mode skips this step too is wrong",
         "Recommends Apply() with mipmap update (the default / updateMipmaps: true) because new Texture2D(256, 256) has a mip chain, or otherwise warns that Apply(false) leaves the lower mips ungenerated",
         "Does not propose workarounds such as context.AssetSaver.SaveAsset, AssetDatabase reimport, or reordering passes as the fix"
       ]
