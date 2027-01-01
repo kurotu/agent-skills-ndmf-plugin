@@ -31,6 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `.AfterPass(...)` was listed as a normal ordering API. In NDMF 1.15.4 it runs
   your pass *before* the named one, so the skill now says to use
   `.WaitFor(...)`.
+- Changing the shader on a cloned material drops its custom render queue. The
+  skill said the clone keeps it; it now shows how to carry it over without
+  pinning the old shader's default queue.
 - The MA Parameters sample generated a Menu Item that never appeared in the
   menu, because it had no Menu Installer.
 - The fallback for `INDMFEditorOnly` before NDMF 1.7.0 used a define that

@@ -54,7 +54,9 @@ with `sequence.Run(YourPass.Instance)`, or
 - Against a single pass: `.WaitFor(pass)` puts the next pass after it, and
   `.Run(...).BeforePass(pass)` puts the declared pass before it. Avoid
   `.AfterPass(...)`: it adds the constraint the wrong way round, so your pass
-  runs *before* the named one (checked on 1.15.4).
+  runs *before* the named one (checked on 1.15.4). Your own passes need no
+  constraint if you register them in order on one sequence:
+  `.Run(A.Instance).Then.Run(B.Instance)`.
 
 **Platforms (1.8.0+).** By default a plugin's passes run only when building for
 VRChat (`WellKnownPlatforms.VRChatAvatar30`). On any other NDMF platform (e.g.
@@ -245,7 +247,8 @@ Get `context.Extension<AnimatorServicesContext>()` after activating it with
 keyframe value in every controller NDMF has virtualized.
 
 - The mapping must not return `null` (it throws `InvalidOperationException`).
-  Values that are already `null` are skipped before your mapping runs.
+  Values that are already `null` are skipped before your mapping runs (1.7.10+;
+  before that, a `null` keyframe broke the call).
 - It covers every layer of every controller, which is usually what you want. To
   narrow it, `VirtualControllerContext.Controllers` is a dictionary keyed by
   layer type (e.g. `VRCAvatarDescriptor.AnimLayerType`), and `AnimationIndex`

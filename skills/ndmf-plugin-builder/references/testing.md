@@ -74,7 +74,10 @@ Check that with a manual bake (see `api-reference.md`).
     `VRChatPlatformAnimatorBindings.CommitControllers`. It looks like an NDMF
     bug but is an incomplete test avatar.
 - A child with a `SkinnedMeshRenderer` and the materials or blend shapes you
-  need.
+  need. Create a Material Variant with
+  `new Material(parent) { parent = parent }`. Starting from
+  `new Material(shader)` instead keeps the shader's defaults as overrides, so
+  nothing is inherited.
 - For animation tests, an in-memory `AnimatorController`
   (`new AnimatorController()`, `.AddLayer("...")`, a state whose `motion` is an
   `AnimationClip`), assigned to the FX slot of `baseAnimationLayers` before the

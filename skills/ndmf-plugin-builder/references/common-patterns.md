@@ -25,29 +25,36 @@ Contents:
    saves it automatically; you don't need `AssetSaver.SaveAsset` (see "Saving
    assets" in `api-reference.md`).
 
-### Trap: writing back a value the getter resolved
+### Trap: changing the shader and the render queue
 
-`Material.renderQueue`'s getter returns the *resolved* queue and can't report
-"no override". So
-`var q = original.renderQueue; clone.shader = newShader; clone.renderQueue = q;`
-pins the old shader's queue onto the new shader. It looks plausible, because the
-number is a valid queue. `new Material(original)` already copies the real
-override state, including "none", so leave the property alone.
+`new Material(original)` copies a render queue override, but **assigning
+`clone.shader` resets it**, so a queue the user set is silently lost. Don't save
+and restore it through `renderQueue`: that getter returns the *resolved* queue
+and can't report "no override", so it pins the old shader's queue onto the new
+shader. Read the stored value instead, where `-1` means no override:
 
-The same applies to any Unity property: before reading it to restore it later,
-check that the getter can represent every state the setter can produce.
+```csharp
+int queue = new SerializedObject(clone).FindProperty("m_CustomRenderQueue").intValue;
+clone.shader = newShader;                       // resets the override
+if (queue >= 0) clone.renderQueue = queue;      // restore only a real override
+```
+
+(Checked on Unity 2022.3.22f1.) The same applies to any Unity property: before
+reading it to restore it later, check that the getter can represent every state
+the setter can produce.
 
 ### Trap: clones of Material Variants ignore shader changes
 
 If `original.isVariant`, `new Material(original)` is also a variant, and setting
 `clone.shader` (or anything else the variant system locks) is **silently
 ignored**: no exception, no warning, and the clone keeps the parent's shader.
-Break the link first:
+Break the link first, before reading the queue as above, so that an inherited
+queue is included:
 
 ```csharp
 var clone = new Material(original);
 if (clone.parent != null) clone.parent = null; // bakes inherited values and overrides into the clone
-clone.shader = newShader;                      // now takes effect
+// then change the shader, as above
 ```
 
 Confirm this once in the project's own Unity version; it could change between

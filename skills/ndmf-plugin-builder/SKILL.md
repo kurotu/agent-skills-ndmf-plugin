@@ -61,8 +61,8 @@ methods compile and then misbehave.
 1. **Plugin, pass, and packages**: see "Plugin & Pass registration" and "Package
    & component conventions" in `api-reference.md`.
 2. **The transform**: follow `common-patterns.md`. Two traps there give wrong
-   output with no error: reading back `renderQueue`, and changing the shader on
-   a cloned Material Variant.
+   output with no error: changing a clone's shader drops its render queue
+   override, and is ignored entirely on a Material Variant.
 3. **Textures**, if the pass creates or reads any: call `Apply()` after writing
    pixels, or later plugins read grey or black. If generated textures replace
    the avatar's own, even indirectly through a new material, call
