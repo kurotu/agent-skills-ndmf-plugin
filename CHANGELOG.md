@@ -38,6 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `.AfterPass(...)` was listed as a normal ordering API. In NDMF 1.15.4 it runs
   your pass *before* the named one, so the skill now says to use
   `.WaitFor(...)`.
+- The sample that splits work around Avatar Optimizer didn't guarantee the order
+  of its two passes when Avatar Optimizer isn't installed.
 - The MA Parameters sample generated a Menu Item that never appeared in the
   menu, because it had no Menu Installer.
 - The fallback for `INDMFEditorOnly` before NDMF 1.7.0 used a define that

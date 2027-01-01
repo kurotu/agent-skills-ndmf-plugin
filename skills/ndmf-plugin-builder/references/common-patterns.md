@@ -38,12 +38,12 @@ value the first time a toggle, outfit swap, or material swap plays. API:
 Applies when a pass creates a `Texture2D` (baking a mask, packing channels,
 building an atlas) or reads pixels from the avatar's textures.
 
-- **A missing `Texture2D.Apply()` can look fine in NDMF.** The save checkpoints
-  refresh the GPU copy as a side effect ("When an object becomes persistent" in
-  `api-reference.md`). So a texture written in Transforming and read through the
-  GPU in Optimizing comes out right on upload and in Play mode, but wrong in
-  Manual Bake. The checkpoints don't generate mipmaps, and
-  `AssetSaver.SaveAsset` uploads nothing.
+- **Call `Texture2D.Apply()` after writing pixels, even if the result looks fine
+  without it.** NDMF's save checkpoints refresh the GPU copy as a side effect
+  ("When an object becomes persistent" in `api-reference.md`). So a texture
+  written in Transforming and read through the GPU in Optimizing comes out right
+  on upload and in Play mode, but wrong in Manual Bake. The checkpoints don't
+  generate mipmaps, and `AssetSaver.SaveAsset` uploads nothing.
 - **`makeNoLongerReadable: true` is safe.** NDMF still saves the pixels and mips
   correctly.
 - **Don't reimport a texture to make it readable.** Setting

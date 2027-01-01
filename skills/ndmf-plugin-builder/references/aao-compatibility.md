@@ -36,19 +36,25 @@ protected override void Configure()
     //    Any earlier phase works too; in Optimizing, BeforePlugin is required.
     InPhase(BuildPhase.Optimizing)
         .BeforePlugin("com.anatawa12.avatar-optimizer")
-        .Run("Collect MyFeature settings", ctx =>
-        {
-            var all = ctx.AvatarRootObject.GetComponentsInChildren<MySettings>(true);
-            var state = ctx.GetState<MyFeatureState>();
-            state.Enabled = all.Length > 0 && all[0].enableFeature;
-            state.Strength = all.Length > 0 ? all[0].strength : 0f;
-            foreach (var s in all) Object.DestroyImmediate(s);
-        });
+        .Run(CollectMyFeaturePass.Instance)
+        .BeforePass(MyFeaturePass.Instance); // keeps the order without AAO too
 
     // 2. After AAO: do the work from state only.
     InPhase(BuildPhase.Optimizing)
         .AfterPlugin("com.anatawa12.avatar-optimizer")
         .Run(MyFeaturePass.Instance);
+}
+
+internal class CollectMyFeaturePass : Pass<CollectMyFeaturePass>
+{
+    protected override void Execute(BuildContext ctx)
+    {
+        var all = ctx.AvatarRootObject.GetComponentsInChildren<MySettings>(true);
+        var state = ctx.GetState<MyFeatureState>();
+        state.Enabled = all.Length > 0 && all[0].enableFeature;
+        state.Strength = all.Length > 0 ? all[0].strength : 0f;
+        foreach (var s in all) Object.DestroyImmediate(s);
+    }
 }
 
 internal class MyFeatureState
@@ -59,8 +65,11 @@ internal class MyFeatureState
 ```
 
 `AfterPlugin(name)` orders the sequence after the *last* pass that plugin has in
-the phase, so step 2 sees AAO's finished output. Without AAO installed, the two
-steps simply run in order.
+the phase, so step 2 sees AAO's finished output. Without AAO installed, neither
+AAO constraint links the two sequences, and NDMF doesn't guarantee that separate
+sequences run in the order you declare them. `.BeforePass` fixes the order.
+Leave it out if step 1 is in an earlier phase: NDMF throws on a constraint
+between phases.
 
 **Carry plain values**, not references to renderers, meshes, bones, or
 GameObjects: AAO may merge, replace, or delete them in between. In step 2, find
