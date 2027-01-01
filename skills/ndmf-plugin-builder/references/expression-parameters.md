@@ -1,178 +1,106 @@
 # Adding or changing VRChat Expression Parameters
 
-Load this when a pass adds, removes, renames, reorders, or retypes entries in
-the avatar's `VRCExpressionParameters` -- directly, or by generating a
-menu/animator whose parameters end up there -- or when anything about the
-parameters a pass emits could depend on the build target. It also covers
-declaring a component's parameters to NDMF with `IParameterProvider`, and
-generating Modular Avatar's MA Parameters instead of editing the asset.
+Applies when a pass changes the avatar's `VRCExpressionParameters`, directly or
+by generating a menu or animator whose parameters end up there.
 
 Contents:
 
-- **Why: platform builds are matched by name (SDK 3.11.0+) or by position**
-- **The rule for a pass**, and the usual ways a pass breaks it
-- **Declaring the parameters with `IParameterProvider`**
+- **The rule: identical parameters on every platform** -- why, and the usual
+  ways a pass breaks it
+- **Declaring the parameters with `IParameterProvider`** -- including narrower
+  widths and reading parameters back
 - **Writing the asset yourself**
-- **Alternative: generate MA Parameters instead**
+- **Alternative: generate MA Parameters**
 - **Checking it**
 
-## Why: platform builds are matched by name (SDK 3.11.0+) or by position
+## The rule: identical parameters on every platform
 
-A cross-platform avatar is several separate uploads under one avatar ID: a PC
-build, an Android build, and optionally an iOS build, built from one avatar
-(with or without per-platform overrides). Viewers receive the wearer's synced
-parameter values from whichever build the wearer is running, and apply them to
-the build *they* loaded. How a value finds its parameter in the other build
-depends on the VRChat SDK version:
+Given the same avatar, the pass must emit the same Expression Parameters on
+every platform build: the same entries, in the same order, with the same `name`,
+`valueType`, and `networkSynced`, and on VRChat SDK 3.10.6+ the same bit width,
+signedness, and lerp duration.
 
-- **Avatars uploaded with VRChat SDK 3.11.0 or later: by parameter name.**
-  VRChat's announcement of SDK 3.11.0-beta.1 says it "Restored name-based
-  mapping for synced avatar parameters for avatars uploaded in SDK `3.11.0`
-  and later", and addresses community package maintainers directly: "as of
-  this SDK version, parameters representing the same thing must have the
-  same name across builds of the same avatar for different platforms." A
-  parameter whose name differs between the PC and Android builds has nothing
-  to match in the other build, whatever its position.
-- **Older uploads: by position and type.** VRChat's creator docs (Animator
-  Parameters, "Cross-Platform Parameter Sync", last updated 2026-10-28) state
-  that values are matched "by their position in the parameters list and their
-  parameter type, not by the names of the parameters": "For a given parameter
-  to sync between PC and Quest, it has to be in the same position in the
-  parameter list, and have the same parameter type." They recommend using the
-  same Expression Parameters asset for every platform "even if one version
-  doesn't make use of all the parameters."
+### Why
 
-The same announcement says name-based mapping "was originally added in
-`3.10.6` but then pulled back because of incompatibilities with user tooling",
-and that it is limited to 3.11.0+ "to address incompatibilities with community
-packages that were using different names for the same parameter across
-platforms." (On the client side, VRChat 2026.4.1, build 1936, shipped
-name-based mapping and then "reverted for now".) A plugin that generates names
-per build is exactly what broke the first time.
+A cross-platform avatar is several uploads (PC, Android, optionally iOS) under
+one avatar ID. Viewers apply the wearer's synced values to the build *they*
+loaded. How a value finds its parameter there depends on the SDK each avatar was
+uploaded with:
 
-The matching itself happens in the VRChat client, keyed on the SDK version an
-avatar was uploaded with, so the SDK 3.11.0 release notes don't mention it,
-and as of 2026-11-21 the Animator Parameters page still described only the
-position rule. These details are open: whether the type (and the 3.10.6 bit
-width and signedness) must still match, how an avatar is matched when its
-platform builds were uploaded with different SDK versions, and what viewers
-see for a name that one build lacks. The announcement came with a beta, so
-also check that the behavior shipped as described in the stable release.
+| Uploaded with | Matched by | Source |
+|---|---|---|
+| VRChat SDK 3.11.0+ | **Name** | SDK 3.11.0-beta.1 announcement: "parameters representing the same thing must have the same name across builds of the same avatar for different platforms" |
+| Older SDKs | **List position and type** | Creator docs, Animator Parameters, "Cross-Platform Parameter Sync": "it has to be in the same position in the parameter list, and have the same parameter type" |
 
-Nothing errors when the lists differ: the build and the upload both succeed.
-The symptom only shows up across platforms at runtime. A PC wearer flips a
-toggle, and Android viewers see nothing change, or, under the position rule,
-see whatever parameter sits at that slot in the Android build change instead.
-A plugin author testing on one platform never sees it.
+A plugin can't tell which SDK each build will be uploaded with, so satisfy both.
+Nothing errors when the lists differ: build and upload succeed, and an author
+testing on one platform never sees it. Then a PC wearer flips a toggle, and
+Android viewers see nothing, or (by position) see a different parameter change.
 
-A plugin can't tell which SDK the user will upload each platform build with,
-and most plugins support SDKs older than 3.11.0. So keep both identical:
+Don't reason about which entries are "safe" to vary. These points are
+undocumented: whether unsynced entries count toward position, whether name
+matching also requires the same type, width, and signedness, how builds uploaded
+with different SDKs are matched, and what happens to a name one build lacks. An
+identical list is correct under any reading.
 
-- **Names**, because SDK 3.11.0+ matches on them. Users on older SDKs who fix
-  cross-platform order with Modular Avatar's Sync Parameter Sequence also
-  depend on names. (From MA 1.20.0 the component does nothing with SDK
-  3.11.0-beta.1+, because VRChat matches by name there.) It
-  records the primary platform's parameters, and its docs say "Your primary
-  platform avatar must contain all of the parameters that are synced on any
-  variant of your avatar. If any are missing, the build will fail." A name
-  that differs per build never matches that record.
-- **Order and types**, because older SDKs match on them, and nothing
-  documented yet says the name rule ignores the type.
+Background, as of 2026-11-21:
 
-A pass that emits the same names, in the same order, with the same types,
-works under either rule.
+- VRChat shipped name matching once before (SDK 3.10.6; client 2026.4.1) and
+  reverted it, because community packages used different names for the same
+  parameter across platforms.
+- The matching happens in the client, and the SDK 3.11.0 release notes don't
+  mention it. The announcement came with a beta, so check that the stable
+  release behaves as described.
+- The docs say "PC and Quest"; treat iOS the same way.
+- Before basing a design decision on these details, re-check
+  `https://creators.vrchat.com/avatars/animator-parameters/`,
+  `https://creators.vrchat.com/releases/`, and the client release notes under
+  `https://docs.vrchat.com/docs/`.
 
-These are VRChat behaviors, not NDMF ones, and they can change. Before relying
-on the details for a design decision, re-check
-`https://creators.vrchat.com/avatars/animator-parameters/`, the SDK release
-notes under `https://creators.vrchat.com/releases/`, and the client release
-notes under `https://docs.vrchat.com/docs/`. The docs only talk about "PC and
-Quest"; treat iOS builds the same way.
-
-## The rule for a pass
-
-Given the same avatar, the pass must produce the same Expression Parameters on
-every platform build: the same entries, in the same order, with the same
-`name`, `valueType`, and `networkSynced`. On VRChat SDK 3.10.6+, which adds
-per-parameter bit width, signedness, and lerp duration (the docs describe them
-under "Show Advanced Options"; see "Writing the asset yourself" for the
-fields), keep those identical too. Don't reason about which entries are
-"safe" to vary. Under the position rule, the docs don't say whether unsynced
-entries count toward a synced parameter's position (the reverted 2026.4.1
-release note's "synced parameter buffer" hints they don't, but that's not a
-guarantee). Under the name rule, what matters beyond the name isn't documented
-yet. Keep the whole list identical; that is correct under any reading.
-
-Your pass can only control its own output. Other tools, or a per-platform
-override with a different hierarchy, can still make the lists diverge. The
-goal is that your plugin is never the cause. Don't try to repair other tools'
-lists from your pass; end users have dedicated tools for that (Modular Avatar's
-Sync Parameter Sequence component on SDKs before 3.11.0, for example).
+Your pass controls only its own output. Other tools and per-platform overrides
+can still make the lists diverge, and users have tools for that, such as MA's
+Sync Parameter Sequence on SDKs before 3.11.0. (It also depends on names: it
+records the primary platform's parameters, and a name that differs per build
+never matches, and one missing from the primary platform fails the build. From
+MA 1.20.0 it does nothing with SDK 3.11.0-beta.1+.) Don't repair other tools'
+lists.
 
 ### Ways a pass breaks it
 
-1. **Deciding the parameter set from the build target.** Watch for
-   `EditorUserBuildSettings.activeBuildTarget`, `#if UNITY_ANDROID`,
-   `#if UNITY_IOS`, `#if UNITY_STANDALONE`, or any "is this mobile?" helper
-   that decides *whether a parameter exists*, where it goes, or its type. If a
-   feature can't work on mobile (its shader or component is stripped there,
-   say), skip the renderer/animation work on that platform but still emit the
-   parameter, in the same slot, with the same type. Likewise, don't shrink a
-   parameter on mobile (Int to Bool, or a narrower bit width) to save synced
-   bits: the position rule matches on type, and nothing documented says the
-   name rule (SDK 3.11.0+) ignores it. The same applies to a
-   settings flag like "enable on Android": it may gate the effect, not the
-   parameter.
-
-2. **Order that depends on object identity or discovery.** A list sorted by
-   `GetInstanceID()`, `Object.FindObjectsOfType` results, or anything keyed by
-   a Unity object's hash can come out in a different order in another Editor
-   session or after a build-target switch. Iterating a `HashSet<T>` or
-   `Dictionary<TKey, TValue>` is stable in practice when you only insert, but
-   it isn't guaranteed, so don't let it decide the order either. Iterate in
-   hierarchy order (`GetComponentsInChildren<T>(true)` on the avatar root) or
-   sort by a stable key with `StringComparer.Ordinal` (culture-sensitive
-   comparison can order differently on a machine with another locale). If the
-   hierarchy itself can differ between platform variants, sort by name rather
-   than hierarchy position.
-
-3. **Names that aren't deterministic.** `Guid.NewGuid()`, `GetInstanceID()`,
-   `GetHashCode()` of a Unity object, a counter shared across avatars, or a
-   timestamp in a generated parameter name produces a different name on every
-   build. From SDK 3.11.0, which matches builds by name, this alone breaks
-   sync for that parameter even when its position and type line up. The
-   converse matters too: a name must mean the same thing on every platform.
-   A name built from a running counter over the components that survive on
-   this platform (`Toggle_1`, `Toggle_2`, ...) pairs the wrong parameters
-   together once Android strips one, which is worse than not syncing. Derive names from what the user configured (a name field on the
-   component) or the object's path relative to the avatar root, under a fixed
-   plugin-specific prefix. If you need a short unique suffix, hash that stable
-   string with a fixed algorithm (e.g. SHA-1 of the path), not with object
-   identity.
-
-4. **Removing "unused" parameters per platform.** A pass that drops parameters
-   the current build's animators don't read shifts every later parameter on
-   that platform only, which breaks the position rule. What the name rule
-   (SDK 3.11.0+) does with a name that one build lacks isn't documented, and
-   the pass can't tell which rule the user's uploads will get anyway. If the
-   decision depends on
-   platform-specific content, keep the entry instead. An unused parameter
-   costs synced bits, but keeps the slots aligned.
+1. **Deciding the parameter set from the build target**:
+   `EditorUserBuildSettings.activeBuildTarget`,
+   `#if UNITY_ANDROID`/`UNITY_IOS`/`UNITY_STANDALONE`, or an "is this mobile?"
+   helper that affects whether a parameter exists, its position, or its type. If
+   a feature can't work on mobile, skip its renderer and animation work there
+   but still emit the parameter. An "enable on Android" setting may gate the
+   effect, not the parameter. Don't shrink a parameter on mobile to save bits
+   either (Int to Bool, or a narrower width).
+2. **Order from object identity or discovery**: `GetInstanceID()`,
+   `Object.FindObjectsOfType`, a Unity object's hash, or iteration of a
+   `HashSet<T>`/`Dictionary<TKey, TValue>` (stable in practice, not guaranteed).
+   Use hierarchy order (`GetComponentsInChildren<T>(true)` on the avatar root),
+   or sort by a stable key with `StringComparer.Ordinal`; culture-sensitive
+   comparison varies by machine. If the hierarchy can differ between platform
+   variants, sort by name.
+3. **Non-deterministic names**: `Guid.NewGuid()`, `GetInstanceID()`, a Unity
+   object's `GetHashCode()`, a timestamp, or a counter shared across avatars. A
+   running counter over the components that survive on this platform
+   (`Toggle_1`, `Toggle_2`, ...) is worse: once Android strips one, it pairs the
+   *wrong* parameters. Derive names from what the user configured, or from the
+   path relative to the avatar root, under a fixed plugin prefix. For a short
+   suffix, hash that string with a fixed algorithm such as SHA-1.
+4. **Removing "unused" parameters per platform.** This shifts every later entry
+   on that platform. Keep the entry; it costs synced bits but stays aligned.
 
 ## Declaring the parameters with `IParameterProvider`
 
-Declare the parameters your component generates with NDMF's parameter
-introspection API (NDMF 1.4.0+). Do this by default, not only when asked:
-without it, parameter-usage displays (Modular Avatar's parameter usage window,
-for example) show the user a synced-bit total that leaves your parameters out
-until after the build, and tools that remap parameter names can't see them.
+Do this by default (NDMF 1.4.0+), not only when asked. Without it, usage
+displays such as Modular Avatar's show a synced-bit total that omits your
+parameters until after the build, and tools that remap names can't see them.
 
-Declaring a parameter does **not** add it to the Expression Parameters asset.
-Your pass still has to do that. Give both one shared, pure method that
-describes the parameters for a component, and call it from the provider and
-from the pass. That keeps the usage estimate equal to what the build emits, and
-because the method doesn't read the build target, every platform gets the same
-list.
+Declaring does **not** write the asset; the pass still does that. Call one
+shared, pure method from both the provider and the pass, so the estimate matches
+the build.
 
 ```csharp
 using System.Collections.Generic;
@@ -215,196 +143,153 @@ internal class GlowToggleParameterProvider : IParameterProvider
 }
 ```
 
-Points that are easy to get wrong:
-
-- The types live in the `nadena.dev.ndmf` namespace but in the
+- The types are in the `nadena.dev.ndmf` namespace but the
   **`nadena.dev.ndmf.vrchat`** assembly. Add it to the Editor asmdef's
-  `references`, or the attribute and interface won't resolve.
-- NDMF finds providers by scanning for `[ParameterProviderFor]` and calling a
-  public constructor that takes the component. If there isn't one, NDMF logs
-  an error once when it builds its provider table after a domain reload (easy
-  to miss) and treats the component as providing nothing. The attribute also
-  matches subclasses and implemented interfaces, so one provider can cover a
-  base type.
-- `GetSuppliedParameters` is called **outside** builds too (`context` is
-  `null` then, e.g. for usage UIs). NDMF's interface documentation asks you
-  not to change the number or type of synced parameters depending on the
-  context, so that usage estimates stay correct. Treat it as the same rule as
-  above: no build-target branches, no per-build names.
-- Set `IsAnimatorOnly = true` for animator-internal parameters that must not
-  go into the Expression Parameters asset, `WantSynced = false` for local-only
-  ones, and `IsHidden = true` for internal parameters that usage UIs should
-  not list.
-- Providers are queried for components that exist at the time of the query.
-  If your pass destroys its settings component (as SKILL.md Step 3 asks),
-  compute everything it needs before destroying it.
-- **If the provider reads anything besides its own component** (a referenced
-  ScriptableObject or preset asset, another component, a child object),
-  implement `ObserveDependencies` (NDMF 1.15.0+) and `Observe` those objects
-  there. NDMF already observes the source component, but nothing else.
-  Without this, preview-time consumers (`ParameterInfo.ForPreview`) keep
-  showing the old parameters after the user edits the referenced asset.
+  `references`.
+- Without a public constructor that takes the component, NDMF logs one error
+  after a domain reload (easy to miss) and treats the component as providing
+  nothing.
+- The attribute also matches subclasses and implemented interfaces, so one
+  provider can cover a base type.
+- `GetSuppliedParameters` also runs **outside** builds, with `context == null`.
+  Don't vary the number or type of synced parameters with the context or the
+  build target.
+- Flags: `IsAnimatorOnly = true` for parameters that must not go into the asset,
+  `WantSynced = false` for local-only ones, `IsHidden = true` for internal ones
+  that usage displays shouldn't list.
+- Providers see only components that still exist. If the pass destroys its
+  settings component, compute what you need first.
 
-  ```csharp
-  public void ObserveDependencies(nadena.dev.ndmf.preview.ComputeContext context)
-  {
-      if (_component.preset != null) context.Observe(_component.preset);
-  }
-  ```
+### Observing other objects
 
-  NDMF calls it before every query, from builds and `ForUI` too, where the
-  context is a no-op `ComputeContext.NullContext`. So keep it cheap and
-  side-effect free, and don't treat a call as a sign that preview is running.
-  The method is a default interface member, so declaring it compiles on
-  older NDMF as well (NDMF just never calls it there). It needs the
-  `nadena.dev.ndmf.preview` types, which exist from 1.5.0.
-- **Narrower Int/Float parameters** (NDMF 1.15.0+): `ProvidedParameter` has
-  `NumericBitWidth` (2-8, clamped; `null` means the default 8),
-  `Signedness`, and `LerpDuration` (seconds, clamped to 0-300). `BitUsage`,
-  which usage UIs add up, now follows `NumericBitWidth` for a synced
-  Int/Float. As with everything here, declaring it doesn't change the asset.
-  If your pass writes a narrower entry into Expression Parameters (the SDK
-  fields are in "Writing the asset yourself"), set the same width on the
-  provider so the estimate matches the build, and use the same width on
-  every platform (see "The rule for a pass"). If you don't narrow, leave
-  `NumericBitWidth` at `null` rather than setting 8.
-  With `com.vrchat.avatars` 3.10.6+, NDMF's built-in descriptor provider also
-  reports these options for the entries already in the user's asset. When two
-  declarations of one name disagree, the first declarer wins (the avatar
-  descriptor's asset, for a name already in it), and `ParameterInfo` reports
-  the disagreement to the `onConflict` callback as `BitWidthMismatch`,
-  `SignednessMismatch`, or `LerpDurationMismatch`. A declaration that leaves an
-  option `null` doesn't conflict; it takes the other declaration's value.
+NDMF observes the source component, and nothing else. If the provider reads
+anything more (a preset asset, another component, a child), implement
+`ObserveDependencies` (1.15.0+), or `ParameterInfo.ForPreview` consumers keep
+showing old parameters after that object is edited:
 
-### Choosing a narrower width
+```csharp
+public void ObserveDependencies(nadena.dev.ndmf.preview.ComputeContext context)
+{
+    if (_component.preset != null) context.Observe(_component.preset);
+}
+```
 
-Two situations come up in practice.
+NDMF calls it before every query, including from builds and `ForUI` with a no-op
+`ComputeContext.NullContext`. So keep it cheap and side-effect free, and don't
+read a call as "preview is running". It compiles on NDMF down to 1.5.0, which
+just never calls it.
 
-- **A pass that generates a selector or counter.** For example, an Int that
-  picks one of `k` outfits. The pass knows every value it will assign (menu
-  control values, animator transition conditions, parameter drivers). Use the
-  smallest width that holds all of them. VRChat's docs describe an Int as
-  "0 to 255 (8 bits, unsigned)" by default; narrowing it lowers the maximum,
-  and 2 bits is the minimum. An unsigned `n`-bit Int therefore holds
-  `0..2^n-1`, so `k` options need `max(2, ceil(log2(k)))` bits. Signed
-  "reduces the maximum value in exchange for being able to express negative
-  numbers". For a Float, narrowing "reduces the float's precision", and
-  unsigned "reduces the range of the float in exchange for higher precision"
-  (0 to 1 instead of -1 to 1). Keep the default value and every value you
-  assign inside the range the inspector label shows. VRChat's docs don't say
-  what happens to a value outside it. Compute the width from the
-  component's settings only, never from the build target ("The rule for a
-  pass").
-- **A component that lets users set these options.** Give each option a
-  "not set" state (bit width `0` / a `Default` choice / "custom lerp" off).
-  When it's not set, leave the `ProvidedParameter` property `null` and leave
-  the asset entry's field as it is. The user's own asset settings and other
-  tools' declarations then apply without being reported as conflicts. Only an
-  option the user actually set should override them.
+### Narrower Int/Float parameters (NDMF 1.15.0+)
+
+| `ProvidedParameter` property | Meaning |
+|---|---|
+| `NumericBitWidth` | 2-8, clamped. `null` means the default, 8 |
+| `Signedness` | Not nullable: leave it unset for the type's default (Int unsigned, Float signed) |
+| `LerpDuration` | Seconds, clamped to 0-300 |
+
+`BitUsage`, which usage displays add up, follows `NumericBitWidth` for a synced
+Int/Float. If the pass writes a narrower entry into the asset, declare the same
+width here, and use it on every platform. If you don't narrow, leave it `null`
+rather than setting 8.
+
+**Conflicts.** With `com.vrchat.avatars` 3.10.6+, NDMF also reports these
+options for entries already in the user's asset. When declarations of one name
+disagree, the first declarer wins (the avatar descriptor, for a name already in
+the asset), and `ParameterInfo` reports `BitWidthMismatch`,
+`SignednessMismatch`, or `LerpDurationMismatch` to the `onConflict` callback. An
+option left unset never conflicts; it takes the other declaration's value.
+
+**Choosing a width for a generated selector or counter.** Use the smallest width
+that holds every value the pass assigns (menu values, transition conditions,
+parameter drivers) and the default. An unsigned `n`-bit Int holds `0..2^n-1`, so
+`k` options need `max(2, ceil(log2(k)))` bits. Per VRChat's docs, signed lowers
+the maximum in exchange for negative numbers; narrowing a Float costs precision,
+and unsigned limits it to 0 to 1 instead of -1 to 1. What happens to an
+out-of-range value is undocumented. Compute the width from the component's
+settings only, never from the build target.
+
+**Exposing the options to users.** Give each one a "not set" state (width `0`, a
+`Default` choice, "custom lerp" off). When it's not set, don't assign the
+`ProvidedParameter` property or the asset entry's field, so the user's own
+settings apply without a reported conflict.
 
 ### Reading parameters back with `ParameterInfo`
 
 `ParameterInfo.ForContext(context).GetParametersForObject(avatarRoot)` returns
-the parameters declared on the avatar by every provider (yours, other tools',
-and NDMF's built-in ones for the avatar descriptor's existing asset entries,
-PhysBones, and contacts), in declaration order: each object's components, then
-its children in hierarchy order, skipping `EditorOnly`-tagged objects. Use
-`ParameterInfo.ForUI` from editor UI and `ParameterInfo.ForPreview(computeContext)`
-from NDMF Preview code.
+what every provider declares, including NDMF's built-in ones for the
+descriptor's asset entries, PhysBones, and contacts. The order is each object's
+components, then its children in hierarchy order, skipping `EditorOnly`-tagged
+objects. Use `ParameterInfo.ForUI` from editor UI and
+`ParameterInfo.ForPreview(computeContext)` from preview code.
 
-It **merges** declarations by name. Only the first declarer's
+It **merges** declarations by name: only the first declarer's
 `ProvidedParameter` survives, and later ones are folded into it (types
-reconciled, sync flags combined, and from 1.15.0 the numeric options above).
-Two consequences:
+reconciled, sync flags combined).
 
-- Don't use it to enumerate *your own* parameters by filtering on
-  `p.Plugin == YourPlugin.Instance` or `p.Source`. A name that already exists
-  in the user's asset is declared first by the avatar descriptor at the root,
-  and two of your components that share a name come back as one entry with
-  the first one's `Source`. Either way, a pass that builds one layer per
-  returned entry silently skips some. Enumerate your own components and call
-  your shared method instead.
-- Do use it to look up the **effective** name of a parameter you declared:
-  find the entry whose `OriginalName` is your name and read `EffectiveName`.
-  It differs from the original only when a remapping tool (an MA Parameters
-  rename on an ancestor, for example) applies. Those remaps are only visible
-  while that tool's components still exist, so a pass that wants to honor
-  them must run before that tool processes them (for Modular Avatar,
-  `.BeforePlugin("nadena.dev.modular-avatar")`). Whatever name you settle on,
-  use the same string for the asset entry, the animator parameter, and the
-  menu control, or they silently stop matching.
+- **Don't use it to enumerate your own parameters** by filtering on `p.Plugin`
+  or `p.Source`. A name already in the user's asset belongs to the avatar
+  descriptor, and two of your components sharing a name come back as one entry,
+  so the pass silently skips some. Enumerate your components and call the shared
+  method.
+- **Use it to find a parameter's effective name**: the entry whose
+  `OriginalName` is yours, then `EffectiveName`. They differ only under a
+  remapping tool, such as an MA Parameters rename on an ancestor, and only while
+  that tool's components exist. To honor remaps, run before it
+  (`.BeforePlugin("nadena.dev.modular-avatar")`).
+
+Whatever name you settle on, use the same string for the asset entry, the
+animator parameter, and the menu control, or they silently stop matching.
 
 ## Writing the asset yourself
 
-- If `VRCAvatarDescriptor.customExpressions` is `false`, VRChat ignores the
-  descriptor's assets and uses its default menu and parameters. Set it to
-  `true` when you add parameters.
-- If `expressionParameters` (or `expressionsMenu`) is `null`, don't start from
-  an empty asset: that drops VRChat's default parameters (`VRCEmote`,
-  `VRCFaceBlendH`, `VRCFaceBlendV`) that the default menu and playable layers
-  use. Start from a copy of the VRChat SDK's `DefaultExpressionParameters`
-  asset (shipped under `Packages/com.vrchat.avatars/Samples/AV3 Demo Assets/
-  Expressions Menu/`), or create one with those entries.
-- Otherwise the descriptor still points at the user's source asset. Clone it
-  (`Object.Instantiate`), assign the clone to the descriptor, and call
-  `ObjectRegistry.RegisterReplacedObject(original, clone)`, as in the
-  duplication pattern in `common-patterns.md`. Do this unconditionally
-  rather than trying to detect whether an earlier pass already cloned it.
-- `parameters` is an array: build a new array and assign it rather than trying
-  to grow it in place.
-- **Carry the user's existing entries over as they are** (put the same
-  `Parameter` objects from the cloned asset into the new array). Don't rebuild
-  them as `new Parameter { name = p.name, valueType = p.valueType, ... }`.
-  VRChat SDK 3.10.6 added four fields to `VRCExpressionParameters.Parameter`
-  (`bitWidth`, `flippedRepresentation`, `useCustomLerpDuration`,
-  `customLerpDuration`). A copy that lists fields by hand drops them, so the
-  user's narrowed parameters silently go back to 8 bits, their sign and lerp
-  settings are lost, and the synced-bit total changes. Code written before
-  3.10.6 still compiles, so nothing warns you.
-- **The 3.10.6 options on an entry you add** (checked against SDK 3.10.6):
-  - A new `Parameter` defaults to `bitWidth = 8`, the type's usual sign
-    (Int unsigned, Float signed), and no custom lerp. Entries in assets saved
-    before 3.10.6 also read as 8 bits. So not setting anything is safe.
-  - `bitWidth` (a `byte`) is used for Int and Float only; Bool is always 1
-    bit. The effective width (`GetBitWidthByType()`) is clamped to 2-8,
-    so `0` doesn't mean "default": it reads as 2 bits.
-  - Signedness is stored as `flippedRepresentation`, *relative to the type*:
-    `true` makes an Int signed and a Float unsigned. Read it back with
-    `GetRepresentationByType()` rather than interpreting the flag yourself.
-  - Lerp duration takes effect only with `useCustomLerpDuration = true`.
-    `GetCustomLerpDuration()` returns `null` otherwise, and clamps to 0-300
-    seconds.
-  - `VRCExpressionParameters.CalcTotalCost()` counts the narrowed width, so a
-    narrower entry also leaves more of the synced-bit budget for others.
-  - These members don't exist before SDK 3.10.6. If the plugin supports older
-    SDKs, add a `versionDefines` entry to your Editor asmdef
-    (`{"name": "com.vrchat.avatars", "expression": "3.10.6", "define":
-    "YOURPLUGIN_VRCSDK_PARAM_OPTIONS"}`) and wrap the code that sets them in
-    `#if`. NDMF's own `NDMF_VRCSDK3_AVATARS_PARAMETER_ADVANCED_FEATURES`
-    define comes from NDMF's asmdef and isn't visible in your assembly.
-- If an entry with your name already exists, reuse it instead of appending a
-  duplicate. If its type differs from yours, report it through `ErrorReport`
-  rather than silently retyping it.
+1. **Set `VRCAvatarDescriptor.customExpressions = true`.** If it's `false`,
+   VRChat ignores the descriptor's assets.
+2. **If `expressionParameters` (or `expressionsMenu`) is `null`, don't start
+   empty.** That drops the defaults (`VRCEmote`, `VRCFaceBlendH`,
+   `VRCFaceBlendV`) that the default menu and playable layers use. Copy the
+   SDK's `DefaultExpressionParameters` (under
+   `Packages/com.vrchat.avatars/Samples/AV3 Demo Assets/Expressions Menu/`), or
+   create those entries.
+3. **Otherwise clone the asset** (`Object.Instantiate`), assign the clone, and
+   call `ObjectRegistry.RegisterReplacedObject(original, clone)`. Do it
+   unconditionally; don't try to detect an earlier clone.
+4. **Build a new `parameters` array that reuses the clone's existing `Parameter`
+   objects.** Don't rebuild them field by field
+   (`new Parameter { name = p.name, ... }`): SDK 3.10.6 added `bitWidth`,
+   `flippedRepresentation`, `useCustomLerpDuration`, and `customLerpDuration`,
+   and a hand-written copy silently resets the user's narrowed parameters to 8
+   bits. Code from before 3.10.6 still compiles, so nothing warns you.
+5. **If an entry with your name exists, reuse it** rather than appending a
+   duplicate. If its type differs, report it through `ErrorReport`; don't retype
+   it silently.
 
-## Alternative: generate MA Parameters instead
+**Setting the 3.10.6 options on an entry you add** (checked against SDK 3.10.6):
+
+- Setting nothing is safe: a new `Parameter`, or one saved before 3.10.6, is 8
+  bits with the type's usual sign (Int unsigned, Float signed) and no custom
+  lerp.
+- `bitWidth` (a `byte`) applies to Int and Float; Bool is always 1 bit.
+  `GetBitWidthByType()` clamps it to 2-8, so `0` means 2 bits, not "default".
+- `flippedRepresentation` is *relative to the type*: `true` makes an Int signed
+  and a Float unsigned. Read it back with `GetRepresentationByType()`.
+- `customLerpDuration` needs `useCustomLerpDuration = true`.
+  `GetCustomLerpDuration()` returns `null` otherwise, and clamps to 0-300
+  seconds.
+- `VRCExpressionParameters.CalcTotalCost()` counts the narrowed width.
+- To support older SDKs, wrap this code in `#if` with your own `versionDefines`
+  entry
+  (`{"name": "com.vrchat.avatars", "expression": "3.10.6", "define": "YOURPLUGIN_VRCSDK_PARAM_OPTIONS"}`).
+  NDMF's own define isn't visible in your assembly.
+
+## Alternative: generate MA Parameters
 
 If the plugin already depends on Modular Avatar, or can reasonably require it,
-consider having the pass generate an MA Parameters component
-(`nadena.dev.modular_avatar.core.ModularAvatarParameters`) on the build copy
-and leaving the Expression Parameters asset to MA. NDMF's own
-`IParameterProvider` documentation points to this route for plugins that need
-name remapping ("converting to e.g. Modular Avatar Parameters objects at build
-time").
-
-What MA then handles for you:
-
-- Writing the entries into the Expression Parameters asset. You don't clone
-  or edit the asset yourself.
-- Merging and reporting duplicate or conflicting declarations from several
-  sources.
-- Remapping: a user's MA Parameters on an ancestor object can rename your
-  parameter, and "Auto rename" (`internalParameter = true`) gives it a unique
-  name, so you don't have to invent a collision suffix.
+generate an MA Parameters component
+(`nadena.dev.modular_avatar.core.ModularAvatarParameters`) on the build copy and
+leave the asset to MA. MA then writes the entries, merges and reports
+conflicting declarations, and handles renames, including "Auto rename"
+(`internalParameter = true`) for a unique name. NDMF's `IParameterProvider`
+documentation suggests this route for plugins that need remapping.
 
 ```csharp
 using nadena.dev.modular_avatar.core;
@@ -420,26 +305,41 @@ maParams.parameters.Add(new ParameterConfig
     syncType = ParameterSyncType.Bool,     // the type; NotSynced means animator-only
     localOnly = false,                     // true = in the asset but not network-synced
     saved = true,
-    defaultValue = 0,
+    defaultValue = 0,                      // 1 starts the toggle on; the Menu Item's isDefault doesn't
     hasExplicitDefaultValue = true,
 });
 
-// The animator and the menu go on the same holder (or below it), so a rename
-// reaches them too.
+// The animator and the menu go on the same holder (or below it), so a rename reaches them too.
 var merge = holder.AddComponent<ModularAvatarMergeAnimator>();
 merge.animator = generatedFxController;    // uses the same parameter name
+holder.AddComponent<ModularAvatarMenuInstaller>(); // binds the item; an unbound Menu Item does nothing
 var item = holder.AddComponent<ModularAvatarMenuItem>();
 item.PortableControl.Type = PortableControlType.Toggle; // AddComponent default is Button
 item.PortableControl.Parameter = GlowToggleParameters.NameFor(toggle);
 ```
 
-To start the toggle on, set `defaultValue = 1` in the `ParameterConfig`. The
-Menu Item's `isDefault` doesn't do it for a declared parameter (see
-`modular-avatar-dependency.md`).
+- **It's a hard dependency.** Without MA the parameters never reach the asset.
+  If MA is optional, keep the direct-asset path as the fallback. Read
+  `modular-avatar-dependency.md` for package setup, the phase to generate in,
+  and the fields that code-added components leave uninitialized.
+- **Use a generated GameObject.** MA Parameters is
+  `[DisallowMultipleComponent]`, and the target object may already have the
+  user's own.
+- **Renames reach only what MA processes, on that object and below**: Merge
+  Animator controllers, Menu Items and Installers, and PhysBone/Contact
+  parameters. A layer written straight into the FX controller, a menu you edit
+  directly, or a component on the *parent* keeps the original name and silently
+  stops matching.
+- **The cross-platform rule still applies.** MA appends parameters in hierarchy
+  order, so generate them on every platform. Auto rename derives its names from
+  the object path (MA 1.12.0+ changelog; MA's docs don't specify it), so a
+  hierarchy that differs between platform variants gives different names. Give
+  synced parameters an explicit deterministic name instead.
+- **Keep your own `IParameterProvider`.** Usage displays query the edit-time
+  scene, where the generated component doesn't exist.
 
-**Narrower parameters through MA Parameters (MA 1.19.0+).** From MA 1.19.0,
-`ParameterConfig` also carries the VRChat SDK 3.10.6 options, so a generated
-MA Parameters entry can narrow a parameter without touching the asset:
+**Narrower parameters (MA 1.19.0+).** `ParameterConfig` also carries the SDK
+3.10.6 options:
 
 ```csharp
 new ParameterConfig
@@ -454,64 +354,22 @@ new ParameterConfig
 };
 ```
 
-These fields don't exist before MA 1.19.0. Declare `>=1.19.0` in the
-package's MA dependency, or set them only behind a version define. MA writes
-them into the asset only when the VRChat SDK is 3.10.6+. It clamps the
-default value into the narrowed range, so a 3-bit Int with a default of 20
-becomes 7 (checked with an MA 1.19.0 build). That keeps the asset valid but
-hides the mistake, so compute the width from the values you assign. MA also declares
-them through NDMF's parameter introspection, but keep your own provider's
-`NumericBitWidth` in step with what you generate (see "Keep your own
-`IParameterProvider`" below).
-
-What to watch for:
-
-- **It's a hard dependency, generated before MA.** Without MA installed,
-  nothing reads the component and the parameters never reach the asset. If MA
-  should stay optional, keep the direct-asset path as the fallback; don't
-  half-depend on it. Load `modular-avatar-dependency.md` for the package
-  setup (`vpmDependencies`, asmdef reference, optional-MA assembly), the
-  phase to generate in, and the fields that code-added MA components don't
-  initialize the way the Inspector does.
-- **`[DisallowMultipleComponent]`.** The target object may already carry the
-  user's own MA Parameters, and Unity then refuses a second one (`AddComponent`
-  doesn't give you a usable component). Put yours on a generated GameObject,
-  as above.
-- **Renames only reach what MA processes, and only below the MA Parameters
-  object.** An MA rename (Auto rename, or a user's MA Parameters on an
-  ancestor) applies to MA Merge Animator controllers, MA Menu Items and Menu
-  Installers, and PhysBone/Contact parameters on that object and its
-  children. It isn't applied to a layer your pass writes straight into the
-  avatar's FX controller, to a menu you edit directly, or to components on the
-  *parent* of the generated object. Those keep the original name and silently
-  stop matching. If you go through MA Parameters, put the Merge Animator and
-  Menu Item on the same generated object or below it, or don't rely on
-  renaming.
-- **The cross-platform rule still applies.** MA appends the parameters in
-  hierarchy order, so a pass that generates MA Parameters only on some
-  platforms, or with per-build names, breaks sync the same way. MA doesn't
-  document how Auto rename picks names, so if a name must be stable across
-  platform builds (from SDK 3.11.0, every synced name must), set an explicit
-  deterministic name instead of Auto rename.
-- **Keep your own `IParameterProvider`.** A component your pass creates only
-  exists during the build. Usage UIs query the edit-time scene, so they only
-  see these parameters if your source component declares them.
+Require `>=1.19.0` in the package's MA dependency, or set these fields behind a
+version define. MA writes them only with VRChat SDK 3.10.6+. It clamps the
+default into the narrowed range (a 3-bit Int with a default of 20 becomes 7,
+checked with MA 1.19.0), which hides the mistake, so compute the width from the
+values you assign. Keep your provider's `NumericBitWidth` in step.
 
 ## Checking it
 
-- Grep the pass for `activeBuildTarget`, `UNITY_ANDROID`, `UNITY_IOS`,
-  `UNITY_STANDALONE`, `NewGuid`, `GetInstanceID`, and `FindObjectsOfType`
-  near the code that builds the parameter list.
-- In an EditMode test (see `testing.md`), build two identical avatars, run
-  the pass on each, and assert that the resulting
-  `(name, valueType, networkSynced)` lists are equal index by index (on SDK
-  3.10.6+, also compare `GetBitWidthByType()` and `GetRepresentationByType()`).
-  Comparing index by index covers both rules: the names that SDK 3.11.0+
-  matches on, and the position and type that older SDKs match on. Fresh
-  objects get fresh instance IDs, so this catches identity-based names. It
-  doesn't reliably catch identity-based *ordering*: identically built avatars
-  tend to get instance IDs in the same relative order. To catch that too,
-  create the second avatar's objects in a different order, then set the same
-  sibling order.
-- For a real check, build the same avatar for Windows and Android and diff the
-  two built parameter lists the same way.
+- Grep the code that builds the list for `activeBuildTarget`, `UNITY_ANDROID`,
+  `UNITY_IOS`, `UNITY_STANDALONE`, `NewGuid`, `GetInstanceID`, and
+  `FindObjectsOfType`.
+- In an EditMode test (`testing.md`), run the pass on two identical avatars and
+  compare the `(name, valueType, networkSynced)` lists index by index, plus
+  `GetBitWidthByType()` and `GetRepresentationByType()` on SDK 3.10.6+. This
+  catches identity-based names. To also catch identity-based *order*, create the
+  second avatar's objects in a different order, then set the same sibling order;
+  otherwise instance IDs tend to come out in the same relative order.
+- For a real check, build for Windows and Android and diff the two lists the
+  same way.

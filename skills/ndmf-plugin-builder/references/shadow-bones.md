@@ -1,10 +1,8 @@
 # Previewing bone changes with shadow bones (NDMF 1.15.0+)
 
-Load this when an NDMF Preview filter has to show a change to a **bone**
-rather than to a renderer: a bone scaled, moved, or rotated, or a renderer
-bound to a different bone. It builds on `preview-api.md`; read that first.
-The build-time pass doesn't need any of this: it edits the transforms of the
-avatar copy directly.
+For an NDMF Preview filter that shows a bone scaled, moved, or rotated, or a
+renderer bound to a different bone. Read `preview-api.md` first. The build-time
+pass doesn't need this: it edits the avatar copy's transforms directly.
 
 Contents:
 
@@ -19,14 +17,10 @@ Contents:
 
 ## Version gate
 
-`PreviewContext`, `IShadowBoneManagerHandle`, and `ShadowBoneTestFixture`
-(all in `nadena.dev.ndmf.preview`) are new in 1.15.0. Earlier releases had an
-`internal` shadow-bone class that NDMF used only to parent `MeshRenderer`
-proxies; plugins couldn't call it. A preview filter can't touch the real
-bones (preview must never modify the scene), so on a project pinned below
-1.15.0 there is no supported way to preview a bone change. Say so, and either
-skip that part of the preview or ask the user to update NDMF. Check the
-installed version first (`version-compatibility.md`).
+`PreviewContext`, `IShadowBoneManagerHandle`, and `ShadowBoneTestFixture` (all
+in `nadena.dev.ndmf.preview`) are new in 1.15.0. On an older project there is no
+supported way to preview a bone change, because preview must never modify the
+real bones. Say so, and either skip that part or ask the user to update NDMF.
 
 ## What the API does
 
@@ -42,43 +36,42 @@ Transform shadow = bones.GetBone(originalBone);
 bones.ReplaceBone(originalRenderer, originalBone, someOtherTransform);
 ```
 
-- **`GetBone(bone)`** returns a *shadow* of `bone`: a hidden `DontSave`
-  transform in NDMF's preview scene (`___NDMF Preview___`). NDMF also creates
-  shadows for its **ancestors**, so the shadow's world pose matches the
-  original's, but **not for its descendants**. A child bone you didn't request
-  stays the original transform under the original parent, so the vertices
-  skinned to it don't follow when you pose the shadow (gotcha 6).
-  At the start of every preview frame NDMF copies each original bone's local
-  position, rotation, and scale onto its shadow. Requesting a shadow also makes
-  the proxies point at it instead of the original: a `SkinnedMeshRenderer`
-  proxy's `bones` and `rootBone`, any proxy's `probeAnchor`, and the parent of
-  a `MeshRenderer` proxy. This applies to every proxy in the pipeline, not
-  only your own group. The original renderer and the original bone are never
-  touched. So to preview a bone change, request its shadow and pose the shadow.
-- **`ReplaceBone(originalRenderer, original, replacement)`** makes one
-  renderer's proxy use `replacement` wherever it referenced `original`: in its
-  bones, root bone, and probe anchor, and as the parent of a proxy whose
-  renderer sits on `original`. The match is exact: it doesn't follow
-  descendants of `original`, and it doesn't chain through earlier
-  replacements. The replacement is kept and replayed on each frame for you.
-  Use it to bind a renderer to a different bone, instead of writing
-  `proxy.bones` yourself, so the change combines with other filters' shadow
+**`GetBone(bone)`** returns a *shadow* of `bone`: a hidden `DontSave` transform
+in NDMF's preview scene (`___NDMF Preview___`). To preview a bone change,
+request its shadow and pose the shadow.
+
+- NDMF also shadows its **ancestors**, so the shadow's world pose matches the
+  original's, but **not its descendants** (gotcha 6).
+- At the start of every preview frame, NDMF copies each original's local
+  position, rotation, and scale onto its shadow.
+- Requesting a shadow redirects the proxies to it: a `SkinnedMeshRenderer`
+  proxy's `bones` and `rootBone`, any proxy's `probeAnchor`, and the parent of a
+  `MeshRenderer` proxy. This affects every proxy in the pipeline, not only your
+  group. The original renderer and bone are never touched.
+
+**`ReplaceBone(originalRenderer, original, replacement)`** makes one renderer's
+proxy use `replacement` wherever it referenced `original`: bones, root bone,
+probe anchor, and the parent of a proxy whose renderer sits on `original`.
+
+- The match is exact. It doesn't follow descendants of `original` or chain
+  through earlier replacements.
+- NDMF keeps the replacement and replays it every frame. Use it instead of
+  writing `proxy.bones`, so the change combines with other filters' shadow
   bones.
 
-`PreviewContext.Instance` exists only while NDMF is running a preview
-pipeline. It's active during `Instantiate`, `Refresh`, and `OnFrame`.
-Anywhere else it throws `InvalidOperationException` ("PreviewContext is only
-available while executing a preview pipeline."), including in the build-time
-pass and in a unit test that calls your filter directly. Keep it out of any
-conversion code the pass and the filter share.
+`PreviewContext.Instance` is available only during `Instantiate`, `Refresh`, and
+`OnFrame`/`OnFrameGroup`. Anywhere else, including the build-time pass and a
+unit test that calls the filter directly, it throws `InvalidOperationException`
+("PreviewContext is only available while executing a preview pipeline."). Keep
+it out of code that the pass and the filter share.
 
 ## The usual shape of a filter
 
 Request shadows in `Instantiate` and again in `Refresh`, using one shared
-method, and have each call return a **new** node that holds the shadows it
-just requested. Write the pose in `OnFrameGroup` (called once per group per
-frame; `OnFrame(original, proxy)` is called once per renderer). Both have
-default no-op bodies on `IRenderFilterNode`.
+method, and have each call return a **new** node that holds the shadows it just
+requested. Write the pose in `OnFrameGroup` (called once per group per frame;
+`OnFrame(original, proxy)` is called once per renderer). Both have default no-op
+bodies on `IRenderFilterNode`.
 
 ```csharp
 internal class BoneScaleNode : IRenderFilterNode
@@ -86,7 +79,7 @@ internal class BoneScaleNode : IRenderFilterNode
     private readonly List<(Transform original, Transform shadow, Vector3 scale)> _targets;
 
     // Constructed from both Instantiate and Refresh, so every shadow is
-    // requested again each time (see the second gotcha below).
+    // requested again each time (gotcha 2).
     internal BoneScaleNode(BoneScaleSettings s, IEnumerable<(Renderer, Renderer)> proxyPairs)
     {
         var bones = PreviewContext.Instance.ShadowBoneManager;
@@ -137,14 +130,12 @@ the settings component through `context.*` as `preview-api.md` explains.
 
 ## Recipes
 
-These are the three shapes a bone-changing preview usually takes.
-
 ### 1. Pose a bone together with everything under it
 
 Use this when the build changes the bone's own transform (scale, offset,
-rotation), so its children move with it. Pose the bone's shadow, and shadow
-the whole referenced subtree as `BoneScaleNode` above does. Scaling the shadow
-then scales the child bones' vertices too, the same as the build.
+rotation), so its children move with it. Pose the bone's shadow, and shadow the
+whole referenced subtree as `BoneScaleNode` above does. Scaling the shadow then
+scales the child bones' vertices too, the same as the build.
 
 ### 2. Change only the vertices weighted to one bone, not its children
 
@@ -176,10 +167,10 @@ public void Dispose()
 }
 ```
 
-The child bones' shadows stay under the bone's shadow, not under your node,
-so they keep their size. NDMF doesn't sync your node's pose, but write it in
-`OnFrameGroup` anyway, from settings, as an absolute value. A later `GetBone`
-of the same bone doesn't undo the `ReplaceBone` (upstream test
+The child bones' shadows stay under the bone's shadow, not under your node, so
+they keep their size. NDMF doesn't sync your node's pose, but write it in
+`OnFrameGroup` anyway, from settings, as an absolute value. A later `GetBone` of
+the same bone doesn't undo the `ReplaceBone` (upstream test
 `RepeatedShadowLookupDoesNotOverwriteExplicitReplacement`). Every `Refresh`
 builds a new node, so it creates its own scale nodes and the old node's
 `Dispose` removes the old ones.
@@ -187,8 +178,8 @@ builds a new node, so it creates its own scale nodes and the old node's
 ### 3. Snap an object to another transform's world pose
 
 Use this for constraint-like effects ("place this accessory at that bone").
-Request shadows of both the moved object (with its subtree, as in recipe 1)
-and the target. In `OnFrameGroup`, set the moved shadow's world pose from the
+Request shadows of both the moved object (with its subtree, as in recipe 1) and
+the target. In `OnFrameGroup`, set the moved shadow's world pose from the
 target's shadow:
 
 ```csharp
@@ -198,89 +189,70 @@ moved.rotation = target.rotation;
 
 - Read from the target's *shadow*, not the original, so you pick up what this
   frame's earlier poses did to it.
-- World-space writes work because the shadow's ancestors are shadowed and
-  synced too. After a sync, a shadow's world pose equals the original's.
-- If one moved object can be the target of another, apply the moves in
-  hierarchy order, parents first.
+- World-space writes work because the shadow's ancestors are shadowed and synced
+  too. After a sync, a shadow's world pose equals the original's.
+- If one moved object can be the target of another, apply the moves in hierarchy
+  order, parents first.
 - `lossyScale` can't be assigned. Convert the target's world scale into a
   `localScale` relative to the moved shadow's parent.
-- A `MeshRenderer` on the moved object follows by itself, because NDMF
-  parents a `MeshRenderer` proxy to its own transform's shadow.
-- If something is computed once in `Instantiate` from a world pose rather
-  than every frame, observe that transform with
-  `context.ObserveTransformPosition(t)` (available since 1.5.0) so the node is
-  rebuilt when it moves.
+- A `MeshRenderer` on the moved object follows by itself, because NDMF parents a
+  `MeshRenderer` proxy to its own transform's shadow.
+- If something is computed once in `Instantiate` from a world pose rather than
+  every frame, observe that transform with `context.ObserveTransformPosition(t)`
+  (available since 1.5.0) so the node is rebuilt when it moves.
 
 ## Gotchas
 
-1. **Write absolute poses, and write them every frame.** NDMF copies the
-   original's pose onto the shadow once per *editor frame*. `OnFrame` and
-   `OnFrameGroup` run once per *camera render*, so the Scene view, the Game
-   view, and each extra Scene view all call them within one editor frame. A
-   relative edit (`shadow.localScale *= 2`, `shadow.Rotate(...)`) is applied
-   again on each render without a resync in between, and it compounds. Derive
-   the value from the original bone each time. A pose you set in
-   `Instantiate`/`Refresh` is overwritten at the next sync, the same way
-   materials are reset (`preview-api.md`'s main gotcha). Pose the shadow in
-   `OnFrame`/`OnFrameGroup`.
-2. **Request the shadows again in every `Refresh`.** Each pipeline rebuild
-   resets the shadow-bone registrations. A shadow that nobody requested during
-   the rebuild is destroyed when the rebuild finishes. NDMF always calls
+1. **Write absolute poses, every frame, in `OnFrame`/`OnFrameGroup`.** NDMF
+   syncs the shadow once per *editor frame*, but these run once per *camera
+   render*, so each open Scene or Game view calls them again. A relative edit
+   (`shadow.localScale *= 2`, `shadow.Rotate(...)`) compounds. Derive the value
+   from the original bone. A pose set in `Instantiate`/`Refresh` is overwritten
+   at the next sync.
+2. **Request the shadows again in every `Refresh`, and return a new node** (or
+   `null` to fall back to `Instantiate`). Each pipeline rebuild resets the
+   registrations and then destroys shadows nobody requested. NDMF always calls
    `Refresh` on a node that used the shadow-bone manager, even when nothing it
-   observed changed. So `Refresh` has to call `GetBone`/`ReplaceBone` again
-   and return a new node holding the new results (or `null` to fall back to
-   `Instantiate`). Don't return `this` with its shadow fields overwritten:
-   the previous pipeline can still be rendering with that same node object
-   while the new one builds, and it would start posing the new pipeline's
-   shadows. A shadow kept from an earlier pipeline can also be a destroyed
-   object. Don't keep the `IShadowBoneManagerHandle` across
-   pipelines either: a handle from an earlier pipeline throws ("does not
-   belong to the active PreviewContext lease"). Fetch it from
-   `PreviewContext.Instance` each time. (Sources: NDMF's `NodeController
-   .Refresh`, `ShadowBoneManager.ResetPipeline`/`SealPipeline`, and the
-   upstream test `ResetReusesRequestedShadowsAndSealDisposesUnrequestedOnes`.)
-3. **`ReplaceBone` is only allowed in `Instantiate`/`Refresh`, and only for a
-   renderer in that call's group.** Anywhere else it throws
-   `InvalidOperationException`. An original renderer that isn't in the
-   current group's proxy pairs throws `ArgumentException`. If `Instantiate` or
-   `Refresh` throws, the replacements it made are rolled back.
-4. **`GetBone` only redirects references that came from the original
-   hierarchy.** A bone reference your filter writes into a proxy itself
-   isn't redirected to a shadow. Use `ReplaceBone` to change references.
-5. **Don't destroy or reparent shadows yourself.** NDMF owns them. If one
-   disappears unexpectedly, NDMF logs "Proxy bone was destroyed improperly!
-   Resetting preview system..." and rebuilds the whole preview.
-6. **Shadow the descendants you need, explicitly.** Posing a shadow moves
-   only the shadows under it. A child bone nobody requested is still the
-   original transform, so in a skinned mesh the part weighted to the bone
-   moves and the part weighted to its children stays put. It can look right
-   by accident: NDMF shadows every `MeshRenderer`'s own transform and its
-   parents, so an accessory mesh under the child bone makes that child a
-   shadow too, and the bug only shows on avatars without one. Request the
-   referenced subtree yourself (`ShadowSubtrees` above).
+   observed changed.
+   - Don't return `this` with its shadow fields overwritten: the previous
+     pipeline may still be rendering with that node, and would start posing the
+     new pipeline's shadows. A shadow kept from an earlier pipeline may also
+     already be destroyed.
+   - Don't keep the `IShadowBoneManagerHandle`: one from an earlier pipeline
+     throws ("does not belong to the active PreviewContext lease"). Fetch it
+     from `PreviewContext.Instance` each time.
+   - Source: `NodeController.Refresh`,
+     `ShadowBoneManager.ResetPipeline`/`SealPipeline`, and the upstream test
+     `ResetReusesRequestedShadowsAndSealDisposesUnrequestedOnes`.
+3. **`ReplaceBone` works only in `Instantiate`/`Refresh`, and only for a
+   renderer in that call's group.** Elsewhere it throws
+   `InvalidOperationException`; for a renderer outside the group's proxy pairs,
+   `ArgumentException`. If `Instantiate` or `Refresh` throws, its replacements
+   are rolled back.
+4. **`GetBone` redirects only references from the original hierarchy**, not a
+   bone your filter wrote into a proxy. Use `ReplaceBone` to change references.
+5. **Don't destroy or reparent shadows.** NDMF owns them. If one disappears, it
+   logs "Proxy bone was destroyed improperly! Resetting preview system..." and
+   rebuilds the whole preview.
+6. **Shadow the descendants you need.** A child bone nobody requested is still
+   the original transform, so vertices weighted to the posed bone move and those
+   weighted to its children stay put. It can look right by accident: NDMF
+   shadows every `MeshRenderer`'s own transform and parents, so an accessory
+   mesh under the child bone hides the bug. Request the referenced subtree
+   (`ShadowSubtrees` above).
 
-These were confirmed by running them against 1.15.0:
-
-- gotchas 1, 3, and 6
-- the redirects in "What the API does"
-- the per-transform results of recipes 2 and 3: the proxy references, the
-  child bones keeping their scale, and the world poses
-- both test samples
-
-The following come only from reading 1.15.0's source and upstream tests:
-
-- the once-per-editor-frame timing in gotcha 1
-- all of gotcha 2
-- the replay of replacements in the real pipeline
-- what finally renders
-
-If the installed version behaves differently, trust it over this file.
+**What was verified on 1.15.0.** By running it: gotchas 1, 3, and 6; the
+redirects in "What the API does"; the per-transform results of recipes 2 and 3
+(proxy references, child bones keeping their scale, world poses); and both test
+samples. Only from source and upstream tests: the once-per-editor-frame timing
+in gotcha 1, all of gotcha 2, the replay of replacements in the real pipeline,
+and what finally renders.
 
 ## Testing
 
-Because `PreviewContext.Instance` throws outside a pipeline, a test that
-calls `Instantiate` directly has to set one up. `ShadowBoneTestFixture` gives
-a real shadow-bone manager for that:
+Because `PreviewContext.Instance` throws outside a pipeline, a test that calls
+`Instantiate` directly has to set one up. `ShadowBoneTestFixture` gives a real
+shadow-bone manager for that:
 
 ```csharp
 // original and proxy are typed Renderer: a (SkinnedMeshRenderer, SkinnedMeshRenderer)[]
@@ -311,7 +283,6 @@ using (new PreviewContext { ShadowBoneManager = fixture.Handle }.Activate())
 }
 ```
 
-Build the test avatar for gotcha 6 from skinned renderers only. A
-`MeshRenderer` under the child bone would shadow it anyway and hide the bug.
-Also assert that the original bone's transform and the original renderer's
-`bones` are unchanged.
+Build the test avatar for gotcha 6 from skinned renderers only. A `MeshRenderer`
+under the child bone would shadow it anyway and hide the bug. Also assert that
+the original bone's transform and the original renderer's `bones` are unchanged.

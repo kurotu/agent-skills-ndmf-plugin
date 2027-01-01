@@ -20,10 +20,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Rewrote `SKILL.md` and all reference files to be shorter and easier to
+  navigate, about 40% fewer words in total. `SKILL.md` now opens with a table
+  of which reference to load when, version gates are tables, and each fact is
+  explained in one place.
 - Verified against Modular Avatar 1.20.2. No guidance changed.
 
 ### Fixed
 
+- `.AfterPass(...)` was listed as a normal ordering API. In NDMF 1.15.4 it runs
+  your pass *before* the named one, so the skill now says to use
+  `.WaitFor(...)`.
+- The MA Parameters sample generated a Menu Item that never appeared in the
+  menu, because it had no Menu Installer.
+- The fallback for `INDMFEditorOnly` before NDMF 1.7.0 used a define that
+  exists only inside NDMF's own assemblies. Define your own symbol instead.
+- `ProvidedParameter.Signedness` can't be set to `null`; leave it unset.
+- A preview filter also loses all its groups when one renderer appears in two
+  of them.
 - A texture written without `Apply()` in Transforming and read in Optimizing
   goes wrong in Manual Bake, not in Play mode as the skill said: NDMF saves
   generated assets between the two phases in Play mode too.

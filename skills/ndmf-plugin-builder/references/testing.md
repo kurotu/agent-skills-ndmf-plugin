@@ -1,144 +1,112 @@
 # Testing NDMF Plugins (EditMode)
 
-As distributed via UPM, `nadena.dev.ndmf` ships **no test framework or
-test-only helpers** -- there is no `TestBase`, no `AvatarBuilder`. (Those
-exist only in the project's own GitHub source repo, in folders stripped out
-of the distributed package.) You build your own minimal test avatars in code
-and drive NDMF's public API directly with Unity Test Framework (NUnit)
-EditMode tests.
+The distributed `nadena.dev.ndmf` package ships **no general test helpers**:
+`TestBase` and `AvatarBuilder` exist only in its GitHub repo. Build a minimal
+avatar in code and drive NDMF's public API from Unity Test Framework (NUnit)
+EditMode tests. For preview filters, also read the testing section of
+`preview-api.md`.
+
+Contents:
+
+- **Wiring up the test assembly**
+- **Driving a pass without a full build**
+- **Building a minimal test avatar**
+- **Blockers when running tests through Editor tooling**
+- **After tests pass: verify by hand, then review**
 
 ## Wiring up the test assembly
 
-- Add a `Tests/Editor/<your-package>.tests.asmdef` referencing your
-  Runtime/Editor asmdefs, `nadena.dev.ndmf`, `nadena.dev.ndmf.runtime`,
-  `UnityEngine.TestRunner`, `UnityEditor.TestRunner`, and (if you touch
-  VRChat-specific components) `VRC.SDKBase`/`VRC.SDK3A`. If you get
-  `CS0246: type or namespace not found` for a VRChat type despite referencing
-  the asmdef, check whether the precompiled DLLs (`VRCSDKBase.dll`,
-  `VRCSDK3A.dll`) need to be listed explicitly under `precompiledReferences`
-  -- this is required when the asmdef sets `"overrideReferences": true`.
+- Add `Tests/Editor/<your-package>.tests.asmdef` referencing your Runtime and
+  Editor asmdefs, `nadena.dev.ndmf`, `nadena.dev.ndmf.runtime`,
+  `UnityEngine.TestRunner`, `UnityEditor.TestRunner`, and, for VRChat
+  components, `VRC.SDKBase`/`VRC.SDK3A`.
+- If a VRChat type still gives `CS0246`, check whether the asmdef sets
+  `"overrideReferences": true`. Then `VRCSDKBase.dll` and `VRCSDK3A.dll` must be
+  listed under `precompiledReferences`.
 - Add your package name to the **top-level** `"testables"` array in
-  `Packages/manifest.json` (create the array if it doesn't exist yet).
-  Without this, Unity Test Runner won't discover tests inside a local or
-  embedded package at all -- you'll see zero tests reported, not a helpful
-  error pointing at the missing entry.
+  `Packages/manifest.json`. Without it, Unity reports zero tests for a local or
+  embedded package, with no error.
 
-## Driving a pass without a full project build
+## Driving a pass without a full build
 
 ```csharp
-var context = new BuildContext(avatarRoot, null); // null assetRootPath -> NullAssetSaver; AssetSaver.SaveAsset becomes a no-op
-context.ActivateExtensionContextRecursive<AnimatorServicesContext>(); // NOT ActivateExtensionContext<T> -- see api-reference.md
-YourPass.Instance.RunForTest(context); // your own internal shim, see below -- NOT an NDMF API
-context.DeactivateAllExtensionContexts(); // commits virtualized controllers back onto the avatar; read results only after this returns
+var context = new BuildContext(avatarRoot, null); // null asset path: AssetSaver.SaveAsset becomes a no-op
+context.ActivateExtensionContextRecursive<AnimatorServicesContext>();
+YourPass.Instance.RunForTest(context);            // your own shim, see below -- not an NDMF API
+context.DeactivateAllExtensionContexts();         // commits controllers to the avatar; read results after this
 ```
 
-NDMF gives you no public way to run a pass: `Pass<T>.Execute` is
-`protected`, and the interface NDMF itself calls it through is `internal`.
-Add a one-line shim to your pass and expose it to the test assembly:
+- **Use the `Recursive` variant.** Plain `ActivateExtensionContext<T>()` doesn't
+  activate the context's own dependency (`VirtualControllerContext`) and throws
+  "Extension ... not active". In a real build `[DependsOnContext]` handles this.
+- **Add a shim to the pass.** `Pass<T>.Execute` is `protected`, and the
+  interface NDMF calls it through is `internal`:
 
-```csharp
-// in YourPass
-internal void RunForTest(BuildContext context) => Execute(context);
+  ```csharp
+  // in YourPass
+  internal void RunForTest(BuildContext context) => Execute(context);
 
-// in any file of the Editor assembly
-[assembly: InternalsVisibleTo("com.example.my-plugin.tests")] // the test asmdef's name
-```
+  // in any file of the Editor assembly
+  [assembly: InternalsVisibleTo("com.example.my-plugin.tests")] // the test asmdef's name
+  ```
 
-Calling `Execute` like this skips NDMF's per-pass wrapper. An exception your
-pass throws therefore reaches the test directly, instead of being turned into
-an error report entry the way it is in a real build.
+  This skips NDMF's per-pass wrapper, so an exception reaches the test directly
+  instead of becoming an error report entry.
+- `avatarRoot` must be a plain scene `GameObject`. `BuildContext` rejects prefab
+  instances.
 
-`avatarRoot` must be a plain scene `GameObject`, not a prefab instance --
-`BuildContext` rejects prefab instances.
+To exercise plugin discovery, ordering, and every registered pass, call
+`AvatarProcessor.ProcessAvatar(avatarRoot)` instead.
 
-For a full-pipeline sanity check that exercises plugin discovery, ordering,
-and every registered pass (not just yours), use
-`AvatarProcessor.ProcessAvatar(avatarRoot)` instead of constructing a
-`BuildContext` by hand. Neither this nor a hand-built `BuildContext` runs your
-pass inside the build-wide `AssetDatabase.StartAssetEditing` scope that NDMF
-intends every build to have (see the `StartAssetEditing` gotcha in
-`api-reference.md`). So a passing test here proves nothing about code that
-touches `AssetDatabase`; check such a pass with a manual bake instead.
+Neither route runs inside the build-wide `AssetDatabase.StartAssetEditing`
+scope, so a passing test proves nothing about code that touches `AssetDatabase`.
+Check that with a manual bake (see `api-reference.md`).
 
 ## Building a minimal test avatar
 
-A workable minimum: a root `GameObject` with a `VRCAvatarDescriptor` whose
-`customizeAnimationLayers = true` and `baseAnimationLayers` is a fully
-populated 5-element array (Base / Additive / Gesture / Action / FX -- VRChat
-does not auto-populate this from a bare `AddComponent`, you must build it
-yourself), plus a child with a `SkinnedMeshRenderer` and whatever test
-materials/blend shapes you need.
+- A root `GameObject` with a `VRCAvatarDescriptor`. Its layer arrays are `null`
+  after a bare `AddComponent`, so set them yourself:
+  - `customizeAnimationLayers = true`, and `baseAnimationLayers` with all 5
+    elements (Base, Additive, Gesture, Action, FX).
+  - `specialAnimationLayers` to a non-null array (empty is fine). If it's
+    `null`, the pass runs, and then `DeactivateAllExtensionContexts()` throws
+    `NullReferenceException` inside NDMF's
+    `VRChatPlatformAnimatorBindings.CommitControllers`. It looks like an NDMF
+    bug but is an incomplete test avatar.
+- A child with a `SkinnedMeshRenderer` and the materials or blend shapes you
+  need.
+- For animation tests, an in-memory `AnimatorController`
+  (`new AnimatorController()`, `.AddLayer("...")`, a state whose `motion` is an
+  `AnimationClip`), assigned to the FX slot of `baseAnimationLayers` before the
+  pass runs. Set curves on the clip with `AnimationUtility.SetEditorCurve(...)`,
+  or `SetObjectReferenceCurve(...)` and a binding such as
+  `EditorCurveBinding.PPtrCurve(path, typeof(SkinnedMeshRenderer), "m_Materials.Array.data[N]")`.
 
-**Also set `specialAnimationLayers` to a non-null (empty is fine) array.**
-Like `baseAnimationLayers`, it's `null` on a bare `AddComponent`. If you drive
-`AnimatorServicesContext` (directly or via `[DependsOnContext]`) and leave it
-`null`, the test doesn't fail where you'd expect -- it compiles, activates, and
-runs your pass fine, then throws `NullReferenceException` inside NDMF's own
-`VRChatPlatformAnimatorBindings.CommitControllers` the moment
-`context.DeactivateAllExtensionContexts()` tries to commit the virtualized
-controllers back onto the avatar (`EditLayers(vrcAvatarDescriptor
-.specialAnimationLayers)` indexes into it unconditionally, VRChat platform
-only). The stack trace points into NDMF/VRCSDK code, not your test or pass, so
-it's easy to mistake for an NDMF bug rather than an incomplete test avatar.
+Track every object you create and `Object.DestroyImmediate(obj, true)` them all
+in `[TearDown]`. EditMode tests run in the open Editor session, so leaks carry
+over to whatever runs next.
 
-For animation-rewriting tests, build an `AnimatorController` in memory
-(`new AnimatorController()`, `.AddLayer("...")`, a state whose `motion` is an
-`AnimationClip`), and set object-reference or float curves on it directly
-with `AnimationUtility.SetObjectReferenceCurve(...)` /
-`AnimationUtility.SetEditorCurve(...)` against an
-`EditorCurveBinding.PPtrCurve(path, typeof(SkinnedMeshRenderer), "m_Materials.Array.data[N]")`
--style binding, then assign that controller into the FX slot of
-`baseAnimationLayers` before running the pass.
+## Blockers when running tests through Editor tooling
 
-Track every object you create (materials, clips, controllers, the root
-GameObject) in a list and `Object.DestroyImmediate(obj, true)` all of them in
-`[TearDown]`. EditMode tests run inside the actual open Editor session, so
-leaked objects accumulate across test runs and pollute the scene and asset
-database for whatever runs next.
+Two situations stop a run before it reaches your tests:
 
-## Two easy-to-miss blockers when running tests through Editor tooling
+- **Unsaved scene or prefab changes.** Automation tooling commonly refuses to
+  start, and the Test Runner window may prompt. Save or discard the changes
+  first.
+- **A domain reload still settling after a compile** ("Unity is busy" or
+  similar). Wait briefly and retry.
 
-How you compile and run tests is project-specific (see SKILL.md Step 5), but
-whatever tooling drives the Editor, two situations reliably block a test run
-before it ever reaches your tests -- and both look like mysterious failures
-if you don't recognize them:
+## After tests pass: verify by hand, then review
 
-- **Unsaved scene or prefab changes.** Automation tooling that drives Unity
-  Test Runner commonly refuses to start while the open scene has unsaved
-  modifications (from you, a previous tool call, anything), failing up front
-  with a message about the unsaved/dirty scene; the interactive Test Runner
-  window may prompt to save instead. Either way, discard or save the scene
-  first (e.g. reload it from disk) rather than treating this as a test
-  failure to debug.
-- **A domain reload takes a moment to settle after compiling.** If you run
-  tests immediately after a compile and get an error saying Unity is busy
-  with a domain reload (exact wording depends on the tooling), wait briefly
-  and retry rather than assuming the test runner itself is broken.
+Tests check only what you *assumed* the API does. Both traps in
+`common-patterns.md` ("Duplicating a shared asset") compile, and pass any test
+that doesn't probe that exact state. So for any nontrivial pass:
 
-## After tests pass: verify by hand once, and get a second look
-
-Automated tests only validate behavior against what you *assumed* the API
-does. The two gotchas documented in `common-patterns.md` (a lossy-getter
-round-trip, and a silently-ignored shader assignment on a Material Variant)
-both compiled fine and could easily pass a test that didn't happen to probe
-that specific state. Two cheap habits are worth applying to any nontrivial
-pass, beyond what automated tests cover:
-
-1. Actually open a real scene with a real avatar, add your settings component,
-   run the build (Play Mode, NDMF's "Manual bake avatar" menu item, or a
-   direct `AvatarProcessor.ProcessAvatar` call), and inspect the result. If
-   your pass touches `AssetDatabase`, include the manual bake: it's the only
-   one that currently runs the pipeline inside the intended build-wide
-   `StartAssetEditing` scope (see `api-reference.md`). A screenshot of the
-   Inspector or Console is cheap
-   and catches things assertions don't (e.g. a duplicated section header from
-   a `[Header]` colliding with a custom inspector's own heading). If you need
-   to see *intermediate* state rather than just the final result -- e.g. to
-   pin down which pass in the pipeline introduces a bug -- NDMF 1.14.1+ has a
-   single-step build debugger for exactly this; see `references/debugging.md`.
-2. Run a code-review pass over the diff before calling the plugin done.
-   Reviewing the diff line by line, rather than only re-reading the parts you
-   already believe are correct, is what actually catches the kind of
-   quiet-by-design Unity API behavior described in `common-patterns.md` --
-   it's the review step that surfaces it, not the initial implementation or
-   the first test pass.
+1. **Run a real build and inspect the result.** Add your settings component to a
+   real avatar in a real scene, then enter Play Mode or use NDMF's "Manual bake
+   avatar". If the pass touches `AssetDatabase`, include the manual bake. A
+   screenshot of the Inspector or Console catches things assertions don't, such
+   as a `[Header]` duplicating a custom inspector's heading. To see state
+   between passes, use the single-step debugger (`debugging.md`, NDMF 1.14.1+).
+2. **Review the whole diff line by line**, not only the parts you doubt.
+   Silently ignored Unity calls are found this way, not by the first test run.

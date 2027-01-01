@@ -1,41 +1,33 @@
 # Avatar Optimizer (AAO) compatibility beyond removing your components
 
-Load this only when SKILL.md's default isn't enough. The default is to destroy
-build-time components before AAO runs, so AAO never sees them as unknown
-(Step 3, item 5). You need this file in two cases:
+The default is to destroy build-time components before AAO runs (SKILL.md Step
+3, item 5). This file covers two cases that go further:
 
-- **Your transform has to run after AAO.** See "Running your transform after
-  AAO". This usually does *not* require keeping the component.
-- **A component has to still exist when AAO runs.** It does something at
-  runtime, or AAO must be told to keep objects it references alive. See
-  "Background" and the sections after it. On VRChat, custom scripts don't run
-  on uploaded avatars at all, so the runtime case mostly means non-VRChat
-  targets (AAO also optimizes VRM avatars, for example).
+- **The transform must run after AAO.** See the next section. The component
+  usually doesn't need to survive.
+- **A component must still exist when AAO runs**, because it does something at
+  runtime or AAO must keep objects it references. See "Registering a component".
+  VRChat doesn't run custom scripts on uploaded avatars, so the runtime case
+  mostly means other targets, such as VRM.
 
-Authoritative source:
+Checked against the AAO 1.9.20 docs and public API source. AAO's guidance can
+change, so fetch
 `https://vpm.anatawa12.com/avatar-optimizer/en/docs/developers/make-your-components-compatible-with-aao/`
-AAO's guidance can change independently of this file, so fetch the page with
-WebFetch before implementing. What follows is the stable skeleton, checked
-against the AAO 1.9.20 docs and the public API source. The real reference for
-every collector method is the xmldoc in `API-Editor/ComponentInformation.cs`.
+with WebFetch before implementing. The reference for each collector method is
+the xmldoc in `API-Editor/ComponentInformation.cs`.
 
 Contents:
 
-- **Running your transform after AAO** -- split the pass and keep removing
-  the component
-- **Background** -- what AAO assumes about a component it doesn't know
-- **Register with `ComponentInformation`** -- asmdef, version defines, the
-  class, collector cheat-sheet
-- **Asset Description** -- and why it's rarely right for NDMF tools
+- **Running your transform after AAO**
+- **Registering a component** -- assembly setup, the class, collector
+  cheat-sheet
+- **Asset Description** -- rarely right for NDMF tools
 - **Verifying**
 
 ## Running your transform after AAO
 
-Some transforms need AAO's output, for example to work on meshes AAO has
-already merged. Needing to run *after* AAO doesn't mean the settings component
-has to *survive* AAO. Split the work into two sequences and pass the settings
-across in your own `GetState<T>` class (see `BuildContext` in
-`api-reference.md`):
+Split the work into two sequences, and carry the settings across in your own
+`GetState<T>` class:
 
 ```csharp
 protected override void Configure()
@@ -66,58 +58,38 @@ internal class MyFeatureState
 }
 ```
 
-`AfterPlugin(name)` orders the whole sequence after the *last* pass that
-plugin has in that phase, so step 2 sees AAO's finished output. Both
-constraints use the string overload, so they're harmless when AAO isn't
-installed: the two steps then simply run in order.
+`AfterPlugin(name)` orders the sequence after the *last* pass that plugin has in
+the phase, so step 2 sees AAO's finished output. Without AAO installed, the two
+steps simply run in order.
 
-Carry **plain values** across the AAO boundary, not references to renderers,
-meshes, bones, or GameObjects. Between the two steps AAO may merge, replace,
-or delete those objects, so a reference you stored can point at a destroyed
-object, or at a mesh that is no longer what's rendered. In step 2, find the
-targets again on the avatar as it is now (by component type, by name, or by
-something you can still identify after a merge).
+**Carry plain values**, not references to renderers, meshes, bones, or
+GameObjects: AAO may merge, replace, or delete them in between. In step 2, find
+the targets again on the avatar as it is now.
 
-That last point is also where splitting stops being enough. Suppose step 2
-needs an object AAO would otherwise remove as unused, such as a bone or an
-empty GameObject your transform will attach things to. Moving the reference
-into state doesn't keep that object alive. AAO decides what to keep only from
-what's on the avatar, so it needs a component there that declares the
-dependency. In that case, keep a component through AAO and register it as
-described below. The registration has to do two things: keep the component
-itself, because AAO garbage-collects registered components too unless
-something keeps them (see the `MarkEntrypoint` notes in the cheat-sheet), and
-`AddDependency` from the component to every object step 2 needs. Then destroy
-the component yourself in step 2.
+**If step 2 needs an object AAO would remove as unused** (a bone, an empty
+GameObject to attach things to), state doesn't keep it alive. Keep a component
+through AAO and register it so that the component itself survives (see
+`MarkEntrypoint` below; AAO garbage-collects registered components too) and it
+declares `AddDependency` on every object step 2 needs. Destroy the component
+yourself in step 2.
 
-## Background
+## Registering a component
 
-AAO's Trace and Optimize runs in the Optimizing phase and garbage-collects
-unused components. To do that it has to understand every component still on
-the avatar. For a type it has no information about, it assumes two things:
-the component is a runtime component, so it's kept whenever it can be active
-and enabled; and the component depends on *everything* it references, so those
-objects are kept alive too. It then logs an "unknown component" warning. A
-component that legitimately survives the build still triggers all of this
-unless you register it. Registering it is how you replace those blanket
-assumptions with what the component actually does.
+AAO's Trace and Optimize garbage-collects unused components. For a type it
+doesn't know, it assumes the component is needed whenever it can be active and
+enabled, assumes it depends on *everything* it references, and logs an "unknown
+component" warning. Registering replaces those assumptions with what the
+component actually does.
 
-## Register with `ComponentInformation`
-
-For a component that has to exist when AAO runs, tell AAO what it does.
-**Version gate: AAO 1.6.0+** (the public API didn't exist before), and AAO
-will break it in 2.0.0.
+**AAO 1.6.0+**; the API will break in 2.0.0.
 
 ### Assembly setup
 
-The API lives in `com.anatawa12.avatar-optimizer.api.editor`, an Editor-only
-assembly with `autoReferenced: false`, so you need an asmdef and an explicit
-reference; the registration class therefore goes in your **Editor** assembly.
-To avoid a hard dependency on AAO, guard it with a version define (resource
-`com.anatawa12.avatar-optimizer`, range `[1.6,2.0)` -- or stricter, e.g.
-`[1.7,2.0)`, if you use a later API). Listing the reference by name is fine
-when AAO isn't installed -- Unity skips unresolved name references -- and the
-`#if` keeps the code that needs it from compiling:
+The API is in `com.anatawa12.avatar-optimizer.api.editor`, an Editor-only
+assembly with `autoReferenced: false`. So the registration class goes in your
+**Editor** assembly, with an explicit reference. Unity skips the name when AAO
+isn't installed, and the version define keeps the code from compiling. Raise the
+lower bound if you use a later API (e.g. `[1.7,2.0)`).
 
 ```json
 {
@@ -164,77 +136,59 @@ internal class MyRuntimeComponentInformation : ComponentInformation<MyRuntimeCom
 ```
 
 Only `CollectDependency` is abstract; `CollectMutations` and
-`ApplySpecialMapping` are optional overrides. The class needs a parameterless
-constructor and must be the *only* `ComponentInformation` for that type --
-so register only components you own, never someone else's.
+`ApplySpecialMapping` are optional. The class needs a parameterless constructor
+and must be the *only* `ComponentInformation` for its type, so register only
+components you own.
 
 ### Collector cheat-sheet
 
-Read the xmldoc in `ComponentInformation.cs` before choosing; the semantics
-are about AAO's mark-and-sweep GC and are easy to get subtly wrong.
+Read the xmldoc before choosing; these feed AAO's mark-and-sweep GC and are easy
+to get subtly wrong.
 
 `ComponentDependencyCollector` (in `CollectDependency`):
 
-- `MarkEntrypoint()` -- the component has effects outside the avatar (like a
-  renderer, or a contact other avatars can touch), so it's a GC root. **Even an
-  entrypoint is removed when it's disabled or on an inactive GameObject.** If
-  it must survive regardless of enabled state, the xmldoc says to make it a
-  dependency of the avatar root instead of marking it an entrypoint.
-- If it only affects specific things inside the avatar, *don't* mark it an
-  entrypoint; declare dependencies so AAO can remove it when what it affects
-  is gone (AAO models PhysBones and constraints this way).
-- `AddDependency(dependency)` / `AddDependency(dependant, dependency)` --
-  returns `ComponentDependencyInfo`; chain `.EvenIfDependantDisabled()` or
-  `.OnlyIfTargetCanBeEnable()` to adjust the condition. Don't hold on to the
-  returned object across another `AddDependency` call -- it may be shared.
-- `AddPathDependency(Transform dependency, Transform root)` -- for objects
-  your component references by relative path string. **AAO 1.7.0+.** The
-  path can change during optimization; better still, resolve path strings into
-  object references in your own Resolving pass so neither AAO nor other NDMF
-  plugins have to understand them.
-- `MarkHeavyBehaviour()` -- runtime cost that AAO may save by toggling
-  `enabled` off when no entrypoint needs it. `MarkBehaviour()` -- enabled
-  state is meaningful, so AAO must never toggle it (it may still remove the
-  component).
+| Method | Meaning |
+|---|---|
+| `MarkEntrypoint()` | The component has effects outside the avatar (a renderer, a contact others can touch), so it's a GC root. **Still removed when disabled or on an inactive GameObject.** To keep it regardless, the xmldoc says to make it a dependency of the avatar root instead |
+| `AddDependency(dependency)`, `AddDependency(dependant, dependency)` | Returns `ComponentDependencyInfo`; adjust it with `.EvenIfDependantDisabled()` or `.OnlyIfTargetCanBeEnable()`. Don't hold the result across another `AddDependency` call; it may be shared |
+| `AddPathDependency(Transform dependency, Transform root)` | For objects referenced by relative path (1.7.0+). Paths can change during optimization, so it's better to resolve them into object references in your own Resolving pass |
+| `MarkHeavyBehaviour()` | Has a runtime cost; AAO may toggle `enabled` off when no entrypoint needs it |
+| `MarkBehaviour()` | Enabled state is meaningful; AAO must never toggle it (it may still remove the component) |
+
+If the component affects only specific things inside the avatar, *don't* mark it
+an entrypoint. Declare dependencies, so AAO can remove it when what it affects
+is gone. AAO models PhysBones and constraints this way.
 
 `ComponentMutationsCollector` (in `CollectMutations`):
+`ModifyProperties(targetComponent, params string[] properties)` lists every
+animatable property (e.g. `"blendShape.Smile"`, `"m_LocalRotation.x"`) the
+component writes at runtime. Without it, AAO may treat the property as constant,
+or lose track of it when it renames or merges.
 
-- `ModifyProperties(targetComponent, params string[] properties)` -- every
-  animatable property (e.g. `"blendShape.Smile"`, `"m_LocalRotation.x"`) your
-  component writes at runtime. Without this AAO may treat the property as
-  constant and optimize it away, or fail to track it when it renames/merges.
+`ApplySpecialMapping(component, MappingSource)`: AAO remaps **object
+references** automatically, but not strings (blend shape names, property names,
+relative paths). Remap those with
+`mappingSource.GetMappedComponent(c).TryMapProperty(...)` or
+`GetMappedGameObject(...)`. `TryMapProperty` tracks only properties declared
+through `ModifyProperties`.
 
-`ApplySpecialMapping(component, MappingSource)`:
-
-- AAO remaps **object references** in your component automatically when it
-  merges or replaces objects. It does *not* know about strings (blend shape
-  names, property names, relative paths) -- remap those yourself via
-  `mappingSource.GetMappedComponent(c).TryMapProperty(...)` /
-  `GetMappedGameObject(...)`. `TryMapProperty` only tracks properties you
-  declared through `ModifyProperties`.
-
-If your plugin instead wants to *add* AAO's own components to the avatar, that
-is a different API (`com.anatawa12.avatar-optimizer.runtime`, AAO 1.7.0+) --
-see the "Component Scripting API" page next to the one linked above.
+Adding AAO's own components to the avatar is a different API
+(`com.anatawa12.avatar-optimizer.runtime`, 1.7.0+); see AAO's "Component
+Scripting API" page.
 
 ## Asset Description
 
-Asset Description (AAO 1.7.0+) is an asset (`Create > Avatar Optimizer >
-Asset Description`) listing component scripts AAO should simply ignore. It's
-meant for in-place, edit-mode-only tools that hold data and process nothing at
-build or runtime. AAO's own docs advise non-destructive tools to keep removing
-their components in a pass instead: if a component that *does* get processed
-at build time is listed and execution order ever changes, AAO may remove it
-before your pass sees it. For an NDMF plugin, destroy the component in your
-pass instead (SKILL.md Step 3, item 5).
+An Asset Description (`Create > Avatar Optimizer > Asset Description`, 1.7.0+)
+lists component scripts for AAO to ignore. It's meant for edit-mode tools whose
+components process nothing at build or runtime. AAO's docs tell non-destructive
+tools to remove their components in a pass instead: if a listed component *is*
+processed at build time and execution order changes, AAO may remove it before
+your pass sees it.
 
 ## Verifying
 
-Compatibility can only be confirmed in a project that has AAO installed. If
-the user's project doesn't, say so rather than claiming it was verified;
-otherwise (AAO 1.6.0+), add
-`AAO Trace And Optimize` to the test avatar's root alongside your
-component(s), build (or enter Play mode), and check the NDMF console for any
-warning naming your component type. Also check that a disabled instance of
-your component, and the objects it depends on, behave after the build the way
-your `CollectDependency` intends.
+This needs a project with AAO installed; if there isn't one, say it wasn't
+verified. Add `AAO Trace And Optimize` to the test avatar's root, build or enter
+Play mode, and check the NDMF console for warnings naming your component type.
+For a registered component, also check that a disabled instance and the objects
+it depends on come out the way your `CollectDependency` intends.
