@@ -264,25 +264,6 @@ public void GetTargetGroups_ExcludesUnsupportedRendererTypes()
 }
 ```
 
-`AddComponent<ParticleSystem>()` attaches a `ParticleSystemRenderer`
-automatically:
-
-```csharp
-public ParticleSystemRenderer AddParticleRenderer(string name, Material material)
-{
-    var go = new GameObject(name);
-    go.transform.SetParent(Root.transform, false);
-    go.AddComponent<ParticleSystem>();
-    var renderer = go.GetComponent<ParticleSystemRenderer>();
-    renderer.sharedMaterial = material;
-    return renderer;
-}
-```
-
-NUnit trap: `Does.Contain(x)` compiles for a `ParticleSystemRenderer`, but
-`Does.Not.Contain(x)` can resolve to a `string` overload and fail to compile.
-Assert on `.Contains(x)` with `Is.False` instead.
-
 Then open a real scene and watch the preview update. A filter can pass all of
 this and still show nothing, for example because its target shader isn't
 imported.

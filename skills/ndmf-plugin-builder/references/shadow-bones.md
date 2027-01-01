@@ -193,8 +193,6 @@ moved.rotation = target.rotation;
   too. After a sync, a shadow's world pose equals the original's.
 - If one moved object can be the target of another, apply the moves in hierarchy
   order, parents first.
-- `lossyScale` can't be assigned. Convert the target's world scale into a
-  `localScale` relative to the moved shadow's parent.
 - A `MeshRenderer` on the moved object follows by itself, because NDMF parents a
   `MeshRenderer` proxy to its own transform's shadow.
 - If something is computed once in `Instantiate` from a world pose rather than

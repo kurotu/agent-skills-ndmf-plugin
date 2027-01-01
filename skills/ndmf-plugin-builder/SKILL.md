@@ -60,16 +60,12 @@ methods compile and then misbehave.
 
 1. **Plugin, pass, and packages**: see "Plugin & Pass registration" and "Package
    & component conventions" in `api-reference.md`.
-2. **The transform**: follow `common-patterns.md`. Two traps there give wrong
-   output with no error: changing a clone's shader drops its render queue
-   override, and is ignored entirely on a Material Variant.
-3. **Textures**, if the pass creates or reads any: call `Apply()` after writing
-   pixels, or later plugins read grey or black. If generated textures replace
-   the avatar's own, even indirectly through a new material, call
-   `ObjectRegistry.RegisterReplacedObject` for each texture as well as the
-   material, or texture optimizers such as LAC (Avatar Compressor) leave them
-   uncompressed or ignore the user's settings. See "Generating or reading
-   textures in a pass" in `common-patterns.md`.
+2. **The transform**: follow `common-patterns.md`.
+3. **Textures**: if generated textures replace the avatar's own, even indirectly
+   through a new material, call `ObjectRegistry.RegisterReplacedObject` for each
+   texture as well as the material, or texture optimizers such as LAC (Avatar
+   Compressor) leave them uncompressed or ignore the user's settings. See
+   "Generating or reading textures in a pass" in `common-patterns.md`.
 4. **Problems go through `ErrorReport`, not exceptions.** A thrown exception
    cuts the pass off halfway, shows a raw stack trace, and blocks the upload.
    `NonFatal` warns and lets the upload proceed; `Error` blocks it with a
@@ -135,7 +131,7 @@ Activate extension contexts with `ActivateExtensionContextRecursive<T>`, not
 `preview-api.md`'s testing section.
 
 Compile and run tests through this project's own Unity tooling: check its skills
-and CLAUDE.md first. `dotnet test` doesn't work for a Unity package.
+and CLAUDE.md first.
 
 ## Step 6 -- Verify for real, then review
 

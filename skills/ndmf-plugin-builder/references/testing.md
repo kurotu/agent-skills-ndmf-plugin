@@ -11,21 +11,14 @@ Contents:
 - **Wiring up the test assembly**
 - **Driving a pass without a full build**
 - **Building a minimal test avatar**
-- **Blockers when running tests through Editor tooling**
 - **After tests pass: verify by hand, then review**
 
 ## Wiring up the test assembly
 
-- Add `Tests/Editor/<your-package>.tests.asmdef` referencing your Runtime and
-  Editor asmdefs, `nadena.dev.ndmf`, `nadena.dev.ndmf.runtime`,
-  `UnityEngine.TestRunner`, `UnityEditor.TestRunner`, and, for VRChat
-  components, `VRC.SDKBase`/`VRC.SDK3A`.
-- If a VRChat type still gives `CS0246`, check whether the asmdef sets
-  `"overrideReferences": true`. Then `VRCSDKBase.dll` and `VRCSDK3A.dll` must be
-  listed under `precompiledReferences`.
-- Add your package name to the **top-level** `"testables"` array in
-  `Packages/manifest.json`. Without it, Unity reports zero tests for a local or
-  embedded package, with no error.
+Add `Tests/Editor/<your-package>.tests.asmdef`, set up as an ordinary Unity test
+assembly. Reference your Runtime and Editor asmdefs, `nadena.dev.ndmf`,
+`nadena.dev.ndmf.runtime`, and, for VRChat components,
+`VRC.SDKBase`/`VRC.SDK3A`.
 
 ## Driving a pass without a full build
 
@@ -74,42 +67,20 @@ Check that with a manual bake (see `api-reference.md`).
     `VRChatPlatformAnimatorBindings.CommitControllers`. It looks like an NDMF
     bug but is an incomplete test avatar.
 - A child with a `SkinnedMeshRenderer` and the materials or blend shapes you
-  need. Create a Material Variant with
-  `new Material(parent) { parent = parent }`. Starting from
-  `new Material(shader)` instead keeps the shader's defaults as overrides, so
-  nothing is inherited.
+  need.
 - For animation tests, an in-memory `AnimatorController`
   (`new AnimatorController()`, `.AddLayer("...")`, a state whose `motion` is an
   `AnimationClip`), assigned to the FX slot of `baseAnimationLayers` before the
-  pass runs. Set curves on the clip with `AnimationUtility.SetEditorCurve(...)`,
-  or `SetObjectReferenceCurve(...)` and a binding such as
-  `EditorCurveBinding.PPtrCurve(path, typeof(SkinnedMeshRenderer), "m_Materials.Array.data[N]")`.
-
-Track every object you create and `Object.DestroyImmediate(obj, true)` them all
-in `[TearDown]`. EditMode tests run in the open Editor session, so leaks carry
-over to whatever runs next.
-
-## Blockers when running tests through Editor tooling
-
-Two situations stop a run before it reaches your tests:
-
-- **Unsaved scene or prefab changes.** Automation tooling commonly refuses to
-  start, and the Test Runner window may prompt. Save or discard the changes
-  first.
-- **A domain reload still settling after a compile** ("Unity is busy" or
-  similar). Wait briefly and retry.
+  pass runs.
 
 ## After tests pass: verify by hand, then review
 
-Tests check only what you *assumed* the API does. Both traps in
-`common-patterns.md` ("Duplicating a shared asset") compile, and pass any test
-that doesn't probe that exact state. So for any nontrivial pass:
+Tests check only what you *assumed* the API does. So for any nontrivial pass:
 
 1. **Run a real build and inspect the result.** Add your settings component to a
    real avatar in a real scene, then enter Play Mode or use NDMF's "Manual bake
-   avatar". If the pass touches `AssetDatabase`, include the manual bake. A
-   screenshot of the Inspector or Console catches things assertions don't, such
-   as a `[Header]` duplicating a custom inspector's heading. To see state
-   between passes, use the single-step debugger (`debugging.md`, NDMF 1.14.1+).
+   avatar". If the pass touches `AssetDatabase`, include the manual bake. To see
+   state between passes, use the single-step debugger (`debugging.md`, NDMF
+   1.14.1+).
 2. **Review the whole diff line by line**, not only the parts you doubt.
    Silently ignored Unity calls are found this way, not by the first test run.

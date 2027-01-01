@@ -3,9 +3,9 @@
 Contents:
 
 - **Duplicating a shared asset (material, texture, ...)** -- the
-  clone-and-replace recipe, plus two silent traps
+  clone-and-replace recipe
 - **Rewriting animation references to match**
-- **Generating or reading textures in a pass** -- `Apply()`, readability,
+- **Generating or reading textures in a pass** -- what NDMF's saving hides,
   registering replacements
 - **Settings component design**
 
@@ -25,41 +25,6 @@ Contents:
    saves it automatically; you don't need `AssetSaver.SaveAsset` (see "Saving
    assets" in `api-reference.md`).
 
-### Trap: changing the shader and the render queue
-
-`new Material(original)` copies a render queue override, but **assigning
-`clone.shader` resets it**, so a queue the user set is silently lost. Don't save
-and restore it through `renderQueue`: that getter returns the *resolved* queue
-and can't report "no override", so it pins the old shader's queue onto the new
-shader. Read the stored value instead, where `-1` means no override:
-
-```csharp
-int queue = new SerializedObject(clone).FindProperty("m_CustomRenderQueue").intValue;
-clone.shader = newShader;                       // resets the override
-if (queue >= 0) clone.renderQueue = queue;      // restore only a real override
-```
-
-(Checked on Unity 2022.3.22f1.) The same applies to any Unity property: before
-reading it to restore it later, check that the getter can represent every state
-the setter can produce.
-
-### Trap: clones of Material Variants ignore shader changes
-
-If `original.isVariant`, `new Material(original)` is also a variant, and setting
-`clone.shader` (or anything else the variant system locks) is **silently
-ignored**: no exception, no warning, and the clone keeps the parent's shader.
-Break the link first, before reading the queue as above, so that an inherited
-queue is included:
-
-```csharp
-var clone = new Material(original);
-if (clone.parent != null) clone.parent = null; // bakes inherited values and overrides into the clone
-// then change the shader, as above
-```
-
-Confirm this once in the project's own Unity version; it could change between
-versions.
-
 ## Rewriting animation references to match
 
 Pair every change to a live reference with `AnimationIndex.RewriteObjectCurves`
@@ -71,85 +36,24 @@ value the first time a toggle, outfit swap, or material swap plays. API:
 ## Generating or reading textures in a pass
 
 Applies when a pass creates a `Texture2D` (baking a mask, packing channels,
-building an atlas) or reads pixels from the avatar's textures. Checked on Unity
-2022.3.22f1 (D3D11) with NDMF 1.15.0.
+building an atlas) or reads pixels from the avatar's textures.
 
-### Call `Apply()` after writing pixels
+- **A missing `Texture2D.Apply()` can look fine in NDMF.** The save checkpoints
+  refresh the GPU copy as a side effect ("When an object becomes persistent" in
+  `api-reference.md`). So a texture written in Transforming and read through the
+  GPU in Optimizing comes out right on upload and in Play mode, but wrong in
+  Manual Bake. The checkpoints don't generate mipmaps, and
+  `AssetSaver.SaveAsset` uploads nothing.
+- **`makeNoLongerReadable: true` is safe.** NDMF still saves the pixels and mips
+  correctly.
+- **Don't reimport a texture to make it readable.** Setting
+  `TextureImporter.isReadable` and calling `SaveAndReimport()` changes the
+  user's asset, and in a manual bake the reimport is deferred until after the
+  build ("The whole build is meant to run inside
+  `AssetDatabase.StartAssetEditing`" in `api-reference.md`). Read it through the
+  GPU instead.
 
-`SetPixel`, `SetPixels`, `SetPixels32`, `SetPixelData`, and `ReadPixels` write
-only the CPU-side copy. Until `Apply()`, the GPU copy keeps its initial
-contents: grey with alpha around 0.8 for a default `RGBA32`/`RGB24` texture,
-transparent black for half/float formats, garbage with
-`TextureCreationFlags.DontInitializePixels`.
-
-Your own pass can look fine, because `GetPixels` reads the CPU copy. What breaks
-is anything that reads through the GPU: scene rendering, and later plugins,
-which normally `Graphics.Blit` into a RenderTexture because avatar textures
-usually have Read/Write off. They bake the stale contents into their own output.
-
-Two things can hide or worsen the bug:
-
-- **NDMF's save checkpoints refresh the GPU copy as a side effect** ("When an
-  object becomes persistent" in `api-reference.md`). So a texture made in
-  Transforming and read in Optimizing comes out right on upload and in Play
-  mode, but wrong in Manual Bake. `AssetSaver.SaveAsset` uploads nothing.
-- **Mipmaps.** `new Texture2D(w, h)` has a mip chain, and only
-  `Apply(updateMipmaps: true)` (the default) generates it. Without it, or with
-  `Apply(false)`, the lower mips stay grey even in the saved asset, and the
-  avatar looks wrong from a distance.
-
-`LoadImage` and `EditorUtility.CompressTexture` upload to the GPU themselves,
-but still call `Apply()` after writing pixels by hand.
-
-### Making the result non-readable is fine
-
-```csharp
-var tex = new Texture2D(width, height, TextureFormat.RGBA32, mipChain: true);
-tex.SetPixels32(pixels);
-tex.Apply(updateMipmaps: true, makeNoLongerReadable: true);
-```
-
-This drops the CPU copy, which would otherwise ship with the asset and cost
-memory at runtime. NDMF still saves pixels and mips correctly, and
-`EditorUtility.CompressTexture` still works. A later plugin's `GetPixels`
-throws, but it has to handle that for imported textures anyway.
-
-### Reading a texture that isn't readable
-
-Read it through the GPU. That also works for generated textures, which have no
-importer:
-
-```csharp
-// Returns a temporary readable copy; destroy it when you're done.
-static Texture2D ReadableCopy(Texture src)
-{
-    // Match the source's color space, or the values come back gamma-shifted.
-    bool linear = !UnityEngine.Experimental.Rendering.GraphicsFormatUtility
-        .IsSRGBFormat(src.graphicsFormat);
-    var rt = RenderTexture.GetTemporary(src.width, src.height, 0, RenderTextureFormat.ARGB32,
-        linear ? RenderTextureReadWrite.Linear : RenderTextureReadWrite.sRGB);
-    var prev = RenderTexture.active;
-    try
-    {
-        Graphics.Blit(src, rt);
-        RenderTexture.active = rt;
-        var copy = new Texture2D(src.width, src.height, TextureFormat.RGBA32, false, linear);
-        copy.ReadPixels(new Rect(0, 0, src.width, src.height), 0, 0, false);
-        copy.Apply();
-        return copy;
-    }
-    finally
-    {
-        RenderTexture.active = prev;
-        RenderTexture.ReleaseTemporary(rt);
-    }
-}
-```
-
-Don't set `TextureImporter.isReadable` and call `SaveAndReimport()` from a pass.
-It rewrites the user's `.meta` file, it's slow, and in a manual bake the
-reimport is deferred until after the build ("The whole build is meant to run
-inside `AssetDatabase.StartAssetEditing`" in `api-reference.md`).
+(Checked on NDMF 1.15.0.)
 
 ### Register replaced textures, not just the material
 
@@ -219,6 +123,4 @@ Which source to register:
 - Decide what happens with several instances (a reasonable default: report
   `NonFatal` and use the one closest to the root) and with none (usually: skip
   the pass, don't apply defaults nobody asked for).
-- Add `[HelpURL("...")]` pointing at user documentation, and
-  `[DisallowMultipleComponent]` if one per GameObject makes sense.
 - Destroy every instance on every exit path (SKILL.md Step 3, item 5).
